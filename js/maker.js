@@ -1,18 +1,18 @@
 // The character maker: pick a body, stretch it, paint it, and stick things on.
 
 import * as THREE from 'three';
-import * as db from './db.js?v=5';
-import { h, confirmDialog, checkIcon, arrow } from './ui.js?v=5';
-import { BODIES, BODY_ORDER, otherSide } from './bodies.js?v=5';
-import { cubeFromUv, mirrored, toCube } from './shapes.js?v=5';
-import { CATALOG } from './parts.js?v=5';
-import { SUITS, wearSuit } from './suits.js?v=5';
-import { MOUTHS } from './mouths.js?v=5';
-import { pictureOf, slider, swatches, COLORS } from './controls.js?v=5';
-import { Puppet, blankCharacter, blankPaint } from './puppet.js?v=5';
-import { Painter, PATTERNS, STAMPS, stampTexture, hexToRgb } from './paint.js?v=5';
-import { getRenderer, addLights, setView, photograph } from './studio.js?v=5';
-import { pop, unpop, splat, whoosh, tada } from './sound.js?v=5';
+import * as db from './db.js?v=6';
+import { h, confirmDialog, checkIcon, arrow } from './ui.js?v=6';
+import { BODIES, BODY_ORDER, otherSide } from './bodies.js?v=6';
+import { cubeFromUv, mirrored, toCube } from './shapes.js?v=6';
+import { CATALOG } from './parts.js?v=6';
+import { SUITS, wearSuit } from './suits.js?v=6';
+import { MOUTHS } from './mouths.js?v=6';
+import { pictureOf, slider, swatches, COLORS } from './controls.js?v=6';
+import { Puppet, blankCharacter, blankPaint } from './puppet.js?v=6';
+import { Painter, PATTERNS, STAMPS, stampTexture, hexToRgb } from './paint.js?v=6';
+import { getRenderer, addLights, setView, photograph } from './studio.js?v=6';
+import { pop, unpop, splat, whoosh, tada } from './sound.js?v=6';
 
 const TABS = [
   ['body', '🧍', 'Body'], ['size', '📏', 'Size'], ['color', '🎨', 'Color'], ['eye', '👀', 'Eyes'], ['mouth', '👄', 'Mouth'],

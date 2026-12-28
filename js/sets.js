@@ -1,4 +1,5 @@
 // The places to film in: castle, space, jungle, city, underwater and bedroom.
+// The museum, the house and the library are in buildings.js.
 //
 // The camera looks towards -z. Characters act on flat ground at y = 0, from
 // about x = -6 to 6 and z = -5 to 3, so big scenery stays out of there.
@@ -7,63 +8,10 @@
 //   turn = how far round the camera may go, far = how far away.
 
 import * as THREE from 'three';
-import { dice, ball, box, rod, cone, ring, spun, tube, flat, lumpy, Pile, canvas, texture, speckle, ground, sky, clouds, clock, sway, many, shining, glow } from './build.js?v=5';
+import { museum, museumInside, house, houseInside, library, libraryInside } from './buildings.js?v=6';
+import { dice, ball, box, rod, cone, ring, spun, tube, flat, lumpy, Pile, canvas, texture, speckle, ground, sky, clouds, clock, sway, many, shining, glow, group, at, rug, flag, flame, stonework, planks, room, picture, arch } from './build.js?v=6';
 
 const { PI, sin, cos, abs, max, min } = Math;
-const group = (...kids) => { const g = new THREE.Group(); g.add(...kids); return g; };
-const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
-
-/** A plane lying on the ground, just above it. */
-function rug(w, d, material, x = 0, z = 0, y = 0.006) {
-  const geo = new THREE.PlaneGeometry(w, d);
-  geo.rotateX(-PI / 2);
-  Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const m = new THREE.Mesh(geo, material);
-  m.position.set(x, y, z);
-  m.receiveShadow = true;
-  return m;
-}
-
-/** A flag that waves, on a pole that stands at the origin. */
-function flag(color, high = 1.6, w = 1.1, h = 0.65) {
-  const geo = new THREE.PlaneGeometry(w, h, 12, 2);
-  geo.translate(w / 2, 0, 0);
-  const cloth = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.8, side: THREE.DoubleSide }));
-  cloth.position.y = high - h / 2;
-  const pole = new Pile().add(rod(0.03, 0.04, high, 8), '#e8e3d6', [0, high / 2, 0]).add(ball(0.07, 10), '#ffc53a', [0, high + 0.04, 0]).mesh();
-  const g = group(pole, cloth), phase = high * 7 + w;
-  g.tick = (t) => {
-    const p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, sin(x * 5 / w - t * 5 + phase) * 0.13 * x / w); }
-    p.needsUpdate = true;
-    geo.computeVertexNormals();
-  };
-  return g;
-}
-
-/** A flickering flame with a glow around it. */
-function flame(size = 1) {
-  const big = new THREE.Mesh(cone(0.12, 0.42, 12), shining('#ff8a1c', 1.05)), hot = new THREE.Mesh(cone(0.065, 0.26, 10), shining('#ffe27a', 1.1));
-  big.position.y = 0.2; hot.position.set(0, 0.14, 0.05);
-  const halo = at(glow('#ff9a3a', 1.7, 0.55), 0, 0.2, 0.1), g = group(big, hot, halo), phase = Math.random() * 9;
-  g.scale.setScalar(size);
-  g.tick = (t) => {
-    const f = sin(t * 13 + phase) * 0.5 + sin(t * 21.7 + phase * 2) * 0.5;
-    big.scale.set(1 - f * 0.1, 1 + f * 0.2, 1 - f * 0.1); hot.scale.y = 1 - f * 0.2;
-    halo.material.opacity = 0.5 + f * 0.1;
-  };
-  return g;
-}
-
-const stonework = (light, dark, mortar, rnd) => texture(512, 512, (x, w, h) => {
-  x.fillStyle = mortar; x.fillRect(0, 0, w, h);
-  const a = new THREE.Color(light), b = new THREE.Color(dark), c = new THREE.Color();
-  for (let r = 0; r < 8; r++) for (let i = 0; i < 4; i++) {
-    x.fillStyle = '#' + c.copy(a).lerp(b, rnd()).getHexString();
-    const px = i * 128 + (r % 2) * 64;
-    for (const dx of [0, -w]) { x.beginPath(); x.roundRect(px + 3 + dx, r * 64 + 3, 122, 58, 9); x.fill(); }
-  }
-}, { repeat: true });
 
 // ---------- castle ----------
 
@@ -94,7 +42,6 @@ function castle() {
     out.add(f); ticks.push(f.tick);
     for (const [a, y] of [[0, 0.72], [0.5, 0.42], [-0.6, 0.55]]) window_(x + sin(a) * r * 1.02, h * y, z + cos(a) * r * 1.02, a, r * 0.42);
   };
-  const arch = (w, h) => { const p = [[-w / 2, 0], [w / 2, 0]]; for (let i = 0; i <= 12; i++) { const a = i / 12 * PI; p.push([cos(a) * w / 2, h - w / 2 + sin(a) * w / 2]); } return p; };
   const window_ = (x, y, z, a, s) => { other.add(flat(arch(1.25, 2.1), 0.1), '#7f786d', [x, y - 0.15 * s, z], [0, a, 0], s); other.add(flat(arch(0.9, 1.75), 0.14), '#2c2f4a', [x, y, z], [0, a, 0], s); };
 
   stone.add(box(46, 4.6, 1.4), '#ffffff', [0, 2.3, -10], [0, 0, 0], 1, { fade: 0.18 });
@@ -481,13 +428,8 @@ function bedroom() {
   const rnd = dice(61), out = new THREE.Group(), ticks = [];
   const W = 13, D = 11, H = 6, back = -6, left = -W / 2, right = W / 2;
   out.add(sky('#20264f', '#2b3266', '#39407c'));
-  const boards = texture(512, 512, (x, w, h) => { for (let i = 0; i < 8; i++) { x.fillStyle = ['#c98f56', '#d29a62', '#c08550', '#cc945b'][(i * 3) % 4]; x.fillRect(i * 64, 0, 64, h); x.fillStyle = 'rgba(95,55,20,.5)'; x.fillRect(i * 64, 0, 3, h); x.fillRect(i * 64, (i * 197) % h, 64, 3); x.strokeStyle = 'rgba(120,75,35,.16)'; x.lineWidth = 2; for (let k = 0; k < 4; k++) { x.beginPath(); x.moveTo(i * 64 + 10 + k * 14, 0); x.bezierCurveTo(i * 64 + 4 + k * 14, h / 3, i * 64 + 18 + k * 14, h / 1.6, i * 64 + 10 + k * 14, h); x.stroke(); } } }, { repeat: [3, 2.6] });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-PI / 2), new THREE.MeshStandardMaterial({ map: boards, roughness: 0.6 }));
-  floor.position.z = back + D / 2; floor.receiveShadow = true;
-  // Walls you can see through from the outside, so the camera is never blocked.
   const paper = texture(512, 512, (x, w, h) => { x.fillStyle = '#5fa8dc'; x.fillRect(0, 0, w, h); x.fillStyle = '#6cb2e3'; for (let i = 0; i < 4; i++) x.fillRect(i * 128, 0, 64, h); x.fillStyle = '#fff3b8'; for (const [px, py, r] of [[70, 90, 17], [230, 210, 12], [390, 70, 14], [330, 370, 18], [130, 330, 12], [470, 470, 13]]) { x.beginPath(); for (let k = 0; k < 10; k++) { const a = -PI / 2 + k * PI / 5, q = k % 2 ? r * 0.45 : r; x.lineTo(px + cos(a) * q, py + sin(a) * q); } x.fill(); } }, { repeat: true });
-  const wall = (w, x, z, turn) => { const map = paper.clone(); map.repeat.set(w / 3.4, H / 3.4); map.needsUpdate = true; const m = at(new THREE.Mesh(new THREE.PlaneGeometry(w, H), new THREE.MeshStandardMaterial({ map, roughness: 0.95 })), x, H / 2, z); m.rotation.y = turn; m.receiveShadow = true; return m; };
-  out.add(floor, wall(W, 0, back, 0), wall(D, left, back + D / 2, PI / 2), wall(D, right, back + D / 2, -PI / 2));
+  out.add(room({ W, D, H, back, floor: planks([3, 2.6]), paper }));
   const b = new Pile();
   b.add(box(W, 0.32, 0.08), '#ffffff', [0, 0.16, back + 0.04]).add(box(0.08, 0.32, D), '#ffffff', [left + 0.04, 0.16, back + D / 2]).add(box(0.08, 0.32, D), '#ffffff', [right - 0.04, 0.16, back + D / 2]);
 
@@ -534,9 +476,8 @@ function bedroom() {
   out.add(shade);
   b.add(box(0.1, 3.9, 2), '#ffffff', [left + 0.06, 1.95, 1.8]).add(box(0.12, 3.6, 1.7), '#ffd98a', [left + 0.08, 1.8, 1.8]).add(ball(0.1, 12), '#c98f1c', [left + 0.22, 1.7, 2.45]);
   // Pictures on the wall.
-  const picture = (w, h, x, y, z, turn, draw) => { const m = at(new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: texture(Math.round(w * 170), Math.round(h * 170), draw), roughness: 0.8 })), x, y, z); m.rotation.y = turn; out.add(m); };
-  picture(1.5, 1.9, -4.7, 4, back + 0.03, 0, (x, w, h) => { x.fillStyle = '#fff3c4'; x.fillRect(0, 0, w, h); x.fillStyle = '#ff8a2a'; x.fillRect(12, 12, w - 24, h - 24); x.font = `${w * 0.62}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('🦖', w / 2, h * 0.47); x.fillStyle = '#fff'; x.font = '700 48px Fredoka, sans-serif'; x.fillText('ROAR!', w / 2, h * 0.84); });
-  picture(1.6, 1.25, left + 0.03, 3.9, -1.2, PI / 2, (x, w, h) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d2350'; x.fillRect(12, 12, w - 24, h - 24); x.font = `${h * 0.6}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('🚀', w / 2, h * 0.52); });
+  out.add(picture(1.5, 1.9, -4.7, 4, back + 0.03, 0, (x, w, h) => { x.fillStyle = '#fff3c4'; x.fillRect(0, 0, w, h); x.fillStyle = '#ff8a2a'; x.fillRect(12, 12, w - 24, h - 24); x.font = `${w * 0.62}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('🦖', w / 2, h * 0.47); x.fillStyle = '#fff'; x.font = '700 48px Fredoka, sans-serif'; x.fillText('ROAR!', w / 2, h * 0.84); }));
+  out.add(picture(1.6, 1.25, left + 0.03, 3.9, -1.2, PI / 2, (x, w, h) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d2350'; x.fillRect(12, 12, w - 24, h - 24); x.font = `${h * 0.6}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('🚀', w / 2, h * 0.52); }));
   out.add(b.mesh({ side: THREE.DoubleSide }));
 
   // Planets hanging from strings, turning slowly.
@@ -552,6 +493,8 @@ function bedroom() {
 export const SETS = {
   castle: { label: 'Castle', build: castle }, space: { label: 'Space', build: space }, jungle: { label: 'Jungle', build: jungle },
   city: { label: 'City', build: city }, underwater: { label: 'Under the sea', build: underwater }, bedroom: { label: 'Bedroom', build: bedroom },
+  museum: { label: 'Museum', build: museum }, museumInside: { label: 'In the museum', build: museumInside }, house: { label: 'House', build: house }, houseInside: { label: 'In the house', build: houseInside },
+  library: { label: 'Library', build: library }, libraryInside: { label: 'In the library', build: libraryInside },
 };
 
 /** Builds a place. Call tick(t) on it for every picture. */

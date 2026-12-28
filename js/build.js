@@ -30,6 +30,8 @@ export function flat(points, depth = 0.1, curved = false) {
   geo.translate(0, 0, -depth / 2);
   return geo;
 }
+/** The outline of a door or window with a round top, for flat(). It stands on y = 0. */
+export const arch = (w, h) => { const p = [[-w / 2, 0], [w / 2, 0]]; for (let i = 0; i <= 12; i++) { const a = i / 12 * PI; p.push([Math.cos(a) * w / 2, h - w / 2 + Math.sin(a) * w / 2]); } return p; };
 /** Pushes the points of a shape about, so that rocks and hills look lumpy. */
 export function lumpy(geo, amount, seed = 1) {
   const p = geo.attributes.position, v = new THREE.Vector3();
@@ -230,6 +232,92 @@ export function glow(color, size, strength = 0.7) {
   s.scale.setScalar(size);
   s.raycast = () => {};
   return s;
+}
+
+// ---------- bits of scenery ----------
+
+export const group = (...kids) => { const g = new THREE.Group(); g.add(...kids); return g; };
+export const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
+
+/** A plane lying on the ground, just above it. */
+export function rug(w, d, material, x = 0, z = 0, y = 0.006) {
+  const geo = new THREE.PlaneGeometry(w, d);
+  geo.rotateX(-PI / 2);
+  Object.assign(material, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z);
+  m.receiveShadow = true;
+  return m;
+}
+
+/** A flag that waves, on a pole that stands at the origin. */
+export function flag(color, high = 1.6, w = 1.1, h = 0.65) {
+  const geo = new THREE.PlaneGeometry(w, h, 12, 2);
+  geo.translate(w / 2, 0, 0);
+  const cloth = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.8, side: THREE.DoubleSide }));
+  cloth.position.y = high - h / 2;
+  const pole = new Pile().add(rod(0.03, 0.04, high, 8), '#e8e3d6', [0, high / 2, 0]).add(ball(0.07, 10), '#ffc53a', [0, high + 0.04, 0]).mesh();
+  const g = group(pole, cloth), phase = high * 7 + w;
+  g.tick = (t) => {
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, Math.sin(x * 5 / w - t * 5 + phase) * 0.13 * x / w); }
+    p.needsUpdate = true;
+    geo.computeVertexNormals();
+  };
+  return g;
+}
+
+/** A flickering flame with a glow around it. */
+export function flame(size = 1) {
+  const big = new THREE.Mesh(cone(0.12, 0.42, 12), shining('#ff8a1c', 1.05)), hot = new THREE.Mesh(cone(0.065, 0.26, 10), shining('#ffe27a', 1.1));
+  big.position.y = 0.2; hot.position.set(0, 0.14, 0.05);
+  const halo = at(glow('#ff9a3a', 1.7, 0.55), 0, 0.2, 0.1), g = group(big, hot, halo), phase = Math.random() * 9;
+  g.scale.setScalar(size);
+  g.tick = (t) => {
+    const f = Math.sin(t * 13 + phase) * 0.5 + Math.sin(t * 21.7 + phase * 2) * 0.5;
+    big.scale.set(1 - f * 0.1, 1 + f * 0.2, 1 - f * 0.1); hot.scale.y = 1 - f * 0.2;
+    halo.material.opacity = 0.5 + f * 0.1;
+  };
+  return g;
+}
+
+/** Rows of stone blocks. */
+export const stonework = (light, dark, mortar, rnd) => texture(512, 512, (x, w, h) => {
+  x.fillStyle = mortar; x.fillRect(0, 0, w, h);
+  const a = new THREE.Color(light), b = new THREE.Color(dark), c = new THREE.Color();
+  for (let r = 0; r < 8; r++) for (let i = 0; i < 4; i++) {
+    x.fillStyle = '#' + c.copy(a).lerp(b, rnd()).getHexString();
+    const px = i * 128 + (r % 2) * 64;
+    for (const dx of [0, -w]) { x.beginPath(); x.roundRect(px + 3 + dx, r * 64 + 3, 122, 58, 9); x.fill(); }
+  }
+}, { repeat: true });
+
+// ---------- rooms ----------
+
+/** A wooden floor. */
+export const planks = (repeat) => texture(512, 512, (x, w, h) => { for (let i = 0; i < 8; i++) { x.fillStyle = ['#c98f56', '#d29a62', '#c08550', '#cc945b'][(i * 3) % 4]; x.fillRect(i * 64, 0, 64, h); x.fillStyle = 'rgba(95,55,20,.5)'; x.fillRect(i * 64, 0, 3, h); x.fillRect(i * 64, (i * 197) % h, 64, 3); x.strokeStyle = 'rgba(120,75,35,.16)'; x.lineWidth = 2; for (let k = 0; k < 4; k++) { x.beginPath(); x.moveTo(i * 64 + 10 + k * 14, 0); x.bezierCurveTo(i * 64 + 4 + k * 14, h / 3, i * 64 + 18 + k * 14, h / 1.6, i * 64 + 10 + k * 14, h); x.stroke(); } } }, { repeat });
+
+/**
+ * The floor and three walls of a room: W wide, D deep and H high, with the back wall at z = back.
+ * You can see through the walls from the outside, so the camera is never blocked. tile: how wide one copy of the wallpaper is.
+ */
+export function room({ W, D, H, back, floor, rough = 0.6, paper, tile = 3.4 }) {
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-PI / 2), new THREE.MeshStandardMaterial({ map: floor, roughness: rough }));
+  ground.position.z = back + D / 2; ground.receiveShadow = true;
+  const wall = (w, x, z, turn) => {
+    const map = paper.clone(); map.repeat.set(w / tile, H / tile); map.needsUpdate = true;
+    const m = at(new THREE.Mesh(new THREE.PlaneGeometry(w, H), new THREE.MeshStandardMaterial({ map, roughness: 0.95 })), x, H / 2, z);
+    m.rotation.y = turn; m.receiveShadow = true;
+    return m;
+  };
+  return group(ground, wall(W, 0, back, 0), wall(D, -W / 2, back + D / 2, PI / 2), wall(D, W / 2, back + D / 2, -PI / 2));
+}
+
+/** A picture on a wall. draw(x, w, h) paints it. */
+export function picture(w, h, x, y, z, turn, draw, sharp = 170) {
+  const m = at(new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: texture(Math.round(w * sharp), Math.round(h * sharp), draw), roughness: 0.8 })), x, y, z);
+  m.rotation.y = turn; m.receiveShadow = true;
+  return m;
 }
 
 /** Frees the memory of a place. */

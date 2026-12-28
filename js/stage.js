@@ -15,13 +15,13 @@
 // scene was made longer than what happens in it.
 
 import * as THREE from 'three';
-import { Puppet, paintTexture } from './puppet.js?v=5';
-import { buildPart, dispose, WEAPONS } from './parts.js?v=5';
-import { buildWall, buildSticker } from './things.js?v=5';
-import { buildSet } from './sets.js?v=5';
-import { clearAway } from './build.js?v=5';
-import { poseAt, mixAngle, SHOTS, ROUND } from './acting.js?v=5';
-import { getRenderer, studioLight } from './studio.js?v=5';
+import { Puppet, paintTexture } from './puppet.js?v=6';
+import { buildPart, dispose, WEAPONS } from './parts.js?v=6';
+import { buildWall, buildSticker } from './things.js?v=6';
+import { buildSet } from './sets.js?v=6';
+import { clearAway } from './build.js?v=6';
+import { poseAt, mixAngle, SHOTS, ROUND } from './acting.js?v=6';
+import { getRenderer, studioLight } from './studio.js?v=6';
 
 const { min, max, sin, cos, PI, hypot, atan2 } = Math;
 export const HOME = { yaw: 0, pitch: 0.09, far: 8.6, x: 0, y: 1.45, z: -0.6 };
@@ -37,7 +37,7 @@ export class Stage {
     this.key = new THREE.DirectionalLight('#ffffff', 2.3);
     this.key.castShadow = true;
     this.key.shadow.mapSize.set(1536, 1536);
-    Object.assign(this.key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -7, near: 1, far: 40 });
+    Object.assign(this.key.shadow.camera, { left: -9, right: 9, top: 12, bottom: -6, near: 1, far: 40 });
     this.key.shadow.bias = -0.0005;
     this.key.shadow.normalBias = 0.03;
     this.key.shadow.radius = 4;
