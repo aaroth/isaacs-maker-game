@@ -1,9 +1,9 @@
 // The front page (movies, TV shows, video games) and the shelf of movies.
 
-import * as db from './db.js?v=3';
-import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=3';
-import { hasPassword, passwordSettings, isLocked } from './lock.js?v=3';
-import { soundOn, setSoundOn, pop, unpop, nope, tada } from './sound.js?v=3';
+import * as db from './db.js?v=4';
+import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=4';
+import { hasPassword, passwordSettings, isLocked } from './lock.js?v=4';
+import { soundOn, setSoundOn, pop, unpop, nope, tada } from './sound.js?v=4';
 
 const POSTERS = ['#e4312b', '#2a62d8', '#2fa84f', '#ff7a1a', '#6a3fd0', '#19b8b0', '#ff4fa0', '#24304a'];
 
@@ -40,6 +40,7 @@ export async function shelfScreen({ go }) {
         h('span.poster-stars.n' + stars.length, {}, stars.length ? stars : '🎬'),
         h('span.poster-title', {}, m.title)),
       h('div.poster-tools', {},
+        scenes.length > 0 && h('button.watch', { 'aria-label': `Watch ${m.title}`, title: 'Watch', onclick: () => { pop(); go(`#/movie/${m.id}/show`); } }, '▶'),
         h('button', { 'aria-label': `Change the name of ${m.title}`, title: 'Change the name', onclick: async () => { const t = await askTitle(m.title); if (t) { m.title = t; await db.putMovie(m); go('#/movies', true); } } }, '✏️'),
         h('button', { 'aria-label': `Throw away ${m.title}`, title: 'Throw away', onclick: async () => {
           if (!await confirmDialog({ icon: '🗑️', text: `Throw away “${m.title}” and everyone in it?`, yes: 'Throw away', no: 'Keep it', danger: true })) return;

@@ -11,10 +11,10 @@
 // `at` is a cube point (see shapes.js), so things stay stuck on whatever the size.
 
 import * as THREE from 'three';
-import { BODIES, kindOf, otherSide } from './bodies.js?v=3';
-import { Surface, buildGeometry, mirrored } from './shapes.js?v=3';
-import { buildPart, dispose, WEAPONS, DECOS } from './parts.js?v=3';
-import { buildMouth, MOUTHS } from './mouths.js?v=3';
+import { BODIES, kindOf, otherSide } from './bodies.js?v=4';
+import { Surface, buildGeometry, mirrored } from './shapes.js?v=4';
+import { buildPart, dispose, WEAPONS, DECOS } from './parts.js?v=4';
+import { buildMouth, MOUTHS } from './mouths.js?v=4';
 
 const { sin, cos, PI, abs, max, min } = Math;
 
@@ -92,6 +92,7 @@ export class Puppet {
     this.wantWalk = false;
     this.stride = 0;
     this.mouthOpen = 0;                    // set by a voice, 0..1
+    this.script = null;                    // in a movie: { walk, stride, act, mouth }, and nothing by itself
     this.still = false;                    // holds still while being painted
     this.shared = false;                   // the painting is used by other copies too, so free() leaves it alone
     this.nextBlink = 2;
@@ -375,13 +376,22 @@ export class Puppet {
 
   // ---------- moving ----------
 
-  play(name) { this.act = { name, t: 0 }; }
+  play(name) { this.act = { name, t: 0, dur: { wave: 2.2, jump: 1.5, talk: 2.6, cheer: 2.25 }[name] }; }
+
+  /** Lets go of a script, and stands by itself again. */
+  relax() { if (this.script) { this.script = this.act = null; this.walking = this.mouthOpen = 0; } }
 
   update(dt) {
     this.time += dt;
+    if (this.script) {
+      const s = this.script;
+      this.walking = s.walk; this.stride = s.stride; this.act = s.act; this.mouthOpen = s.mouth;
+      this.pose();
+      return;
+    }
     if (this.act) {
       this.act.t += dt;
-      if (this.act.t > { wave: 2.2, jump: 1.5, talk: 2.6, cheer: 2 }[this.act.name]) this.act = null;
+      if (this.act.t > this.act.dur) this.act = null;
     }
     const target = this.wantWalk ? 1 : 0;
     this.walking += (target - this.walking) * min(1, dt * 7);
@@ -397,9 +407,9 @@ export class Puppet {
   pose() {
     const calm = this.still ? 0 : 1, t = this.time, w = this.walking * calm, s = this.stride;
     const four = this.def.fourLegs, blob = this.body === 'blob';
-    const act = calm && this.act ? this.act : { name: '', t: 0 };
+    const act = calm && this.act ? this.act : { name: '', t: 0, dur: 1 };
     const breathe = calm * sin(t * 2.1);
-    let lift = 0, squash = 1 + 0.008 * breathe, headX = 0.02 * breathe, headY = calm * 0.06 * sin(t * 0.7), lean = 0;
+    let lift = 0, sway = 0, squash = 1 + 0.008 * breathe, headX = 0.02 * breathe, headY = calm * 0.06 * sin(t * 0.7), lean = 0;
     const arm = { L: [0, 0, 0.025 * breathe], R: [0, 0, 0.025 * breathe] };
     const leg = { L: 0, R: 0 };
     let talk = this.mouthOpen;
@@ -416,13 +426,13 @@ export class Puppet {
       lean = 0.05 * w;
     }
     if (act.name === 'wave') {
-      const k = min(1, act.t * 5, (2.2 - act.t) * 5);
+      const k = min(1, act.t * 5, (act.dur - act.t) * 5);
       const side = this.holding.R && !this.holding.L ? 'L' : 'R';
       if (four) { arm[side] = [-1.5 * k + sin(act.t * 11) * 0.3 * k, 0, 0]; headX -= 0.15 * k; } else arm[side] = [0, 0, (2.35 + sin(act.t * 11) * 0.32) * k];
       headY += 0.12 * k;
     }
     if (act.name === 'jump' || act.name === 'cheer') {
-      const u = (act.t % 0.75) / 0.75;
+      const each = act.dur / max(1, Math.round(act.dur / 0.75)), u = (act.t % each) / each;
       const air = max(0, sin((u - 0.18) / 0.72 * PI));
       lift += (u > 0.18 && u < 0.9 ? air : 0) * 0.42;
       squash *= u < 0.18 ? 1 - 0.14 * sin(u / 0.18 * PI) : u > 0.9 ? 1 - 0.1 * sin((u - 0.9) / 0.1 * PI) : 1 + 0.05 * air;
@@ -432,15 +442,42 @@ export class Puppet {
       leg.L = -0.3 * air; leg.R = 0.3 * air;
       talk = max(talk, air * 0.8);
     }
-    if (act.name === 'talk') {
+    if (act.name === 'talk' || act.name === 'chat') {      // chat: a real voice moves the mouth
       const a = act.t;
-      talk = max(0, sin(a * 13) * 0.5 + sin(a * 7.3 + 1) * 0.5) * min(1, (2.6 - a) * 4);
+      if (act.name === 'talk') talk = max(0, sin(a * 13) * 0.5 + sin(a * 7.3 + 1) * 0.5) * min(1, (act.dur - a) * 4);
       headX += sin(a * 6) * 0.05; headY += sin(a * 2.3) * 0.12;
       if (!four) { arm.L[0] += this.holding.L ? 0 : -0.35 - 0.25 * sin(a * 5); arm.R[0] += this.holding.R ? 0 : -0.35 - 0.25 * sin(a * 5 + 1.6); }
     }
 
+    if (act.name === 'dance') {
+      const k = min(1, act.t * 4, (act.dur - act.t) * 4), a = act.t * 7.6;
+      lift += abs(sin(a)) * 0.09 * k; squash *= 1 - 0.05 * k * abs(cos(a)); sway = sin(a) * 0.13 * k;
+      headY += sin(a) * 0.3 * k; headX += abs(sin(a)) * 0.12 * k;
+      if (four) { arm.L[0] -= max(0, sin(a)) * 0.8 * k; arm.R[0] -= max(0, -sin(a)) * 0.8 * k; } else {
+        arm.L[2] += (this.holding.L ? 0.25 : 1) * (1.2 + sin(a) * 1.05) * k; arm.R[2] += (this.holding.R ? 0.25 : 1) * (1.2 - sin(a) * 1.05) * k;
+      }
+      leg.L -= max(0, sin(a)) * 0.35 * k; leg.R -= max(0, -sin(a)) * 0.35 * k;
+    }
+    if (act.name === 'grab') {                 // reaches out and up
+      const k = sin(min(1, act.t / act.dur) * PI);
+      arm.R[0] -= (four ? 0.8 : 1.9) * k; arm.L[0] -= (four ? 0 : 0.5) * k; lean += 0.12 * k;
+    }
+    if (act.name === 'fight') {
+      const u = (act.t % 1.3) / 1.3, side = this.data.weapons.R ? 'R' : 'L', hold = this.data.weapons[side] && WEAPONS[this.data.weapons[side].style].hold;
+      const back = min(1, u / 0.24), hit = max(0, min(1, (u - 0.24) / 0.1)), home = max(0, min(1, (u - 0.5) / 0.4));
+      if (hold === 'up') {                     // up and over the shoulder, then down hard
+        const swing = -1.05 * back + 2.0 * hit - 0.95 * home;
+        if (four) headY += swing * 0.35; else arm[side][0] += swing;
+        lean += 0.18 * hit * (1 - home) - 0.08 * back * (1 - hit); leg[side] += 0.3 * hit * (1 - home);
+      } else if (hold === 'shield') { arm[side][0] -= 0.55 * hit * (1 - home); lean += 0.2 * hit * (1 - home); } else {
+        const kick = hit * (1 - home);         // shooting pushes back
+        if (hold !== 'roll') arm[side][0] -= 0.22 * kick;
+        lean -= 0.12 * kick; talk = max(talk, 0.3 * kick);
+      }
+    }
+
     this.hips.position.y = this.layout.hip + lift;
-    this.hips.rotation.x = lean;
+    this.hips.rotation.x = lean; this.hips.rotation.z = sway;
     const torso = this.parts.get('torso').joint;
     torso.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
     this.turn('torso', 0, w * sin(s) * 0.06, blob ? w * sin(s) * 0.07 : 0);

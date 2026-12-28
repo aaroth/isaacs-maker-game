@@ -1,21 +1,27 @@
 // The scene maker: pick a place (or take a picture of one), then put characters,
-// weapons, a wall of weapons, things and stickers in it.
+// weapons, a wall of weapons, things and stickers in it. On the Action page they
+// get things to do: paths to walk, jumps, fights...
 
 import * as THREE from 'three';
-import * as db from './db.js?v=3';
-import { h, confirmDialog, openDialog, toast, checkIcon, arrow } from './ui.js?v=3';
-import { Stage, HOME } from './stage.js?v=3';
-import { SETS } from './sets.js?v=3';
-import { WEAPONS } from './parts.js?v=3';
-import { THINGS } from './things.js?v=3';
-import { STICKER_GROUPS, STICKER_NAMES, isEmoji, stickerSrc } from './stickers.js?v=3';
-import { pictureOf, slider, swatches } from './controls.js?v=3';
-import { getRenderer, setView, snapshot } from './studio.js?v=3';
-import { takePhoto, pickPhoto } from './camera.js?v=3';
-import { pop, unpop, splat, whoosh, tada } from './sound.js?v=3';
+import * as db from './db.js?v=4';
+import { h, confirmDialog, openDialog, toast, checkIcon, arrow } from './ui.js?v=4';
+import { Stage, HOME } from './stage.js?v=4';
+import { Player } from './player.js?v=4';
+import { Voices, recordVoice } from './voice.js?v=4';
+import { STYLES, WordsArt, loadFaces, openingWords, endingWords, plainWords, creditsLength } from './words.js?v=4';
+import { Timeline } from './timeline.js?v=4';
+import { MOVES, SHOTS, VOICES, poseAt, insert, settle, smooth, pathLength, lengthOf, endOf, canFight } from './acting.js?v=4';
+import { SETS } from './sets.js?v=4';
+import { WEAPONS } from './parts.js?v=4';
+import { THINGS, ON_WALL } from './things.js?v=4';
+import { STICKER_GROUPS, STICKER_NAMES, isEmoji, stickerSrc } from './stickers.js?v=4';
+import { pictureOf, slider, swatches } from './controls.js?v=4';
+import { getRenderer, setView, snapshot, fit } from './studio.js?v=4';
+import { takePhoto, pickPhoto } from './camera.js?v=4';
+import { pop, unpop, splat, whoosh, tada, nope, TUNES, startTune } from './sound.js?v=4';
 
 const { min, max, hypot, PI } = Math;
-const TABS = [['place', '🏞️', 'Place'], ['char', '🧍', 'People'], ['weapon', '⚔️', 'Weapons'], ['thing', '🌳', 'Things'], ['sticker', '⭐', 'Stickers']];
+const TABS = [['place', '🏞️', 'Place'], ['char', '🧍', 'People'], ['weapon', '⚔️', 'Weapons'], ['thing', '🌳', 'Things'], ['sticker', '⭐', 'Stickers'], ['words', '🔤', 'Words'], ['act', '🎬', 'Action']];
 const FULL = 40;                                    // things in one scene, so the computer can keep up
 const MISSES = [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]];
 const copy = (v) => structuredClone(v);
@@ -23,16 +29,19 @@ const copy = (v) => structuredClone(v);
 export const blankScene = (movieId, order, place = 'castle') => ({ id: db.uid(), movieId, order, created: Date.now(), place, view: { ...HOME }, items: [], picture: null });
 
 export class SceneMaker {
-  constructor(movie, cast, scenes, photos, { onCast, onHome, onDone }) {
+  constructor(movie, cast, scenes, photos, sounds, { onCast, onHome, onDone }) {
     Object.assign(this, { movie, cast, scenes, onCast, onHome, onDone });
     this.photos = new Map(photos.map((p) => [p.id, p]));
     this.tab = 'place';
     this.group = STICKER_GROUPS[0].id;
     this.selected = null;
+    this.picked = null;                             // the id of the picked act
+    this.t = 0;                                     // the time on the Action page
     this.pointers = new Map();
     this.urls = new Map();                          // Blob -> address, for pictures on buttons
     this.stage = new Stage();
     this.scene = this.stage.scene; this.camera = this.stage.camera;
+    this.player = new Player(this.stage, this.voices = new Voices(sounds));
     this.canvas = getRenderer().domElement;
     // People who were thrown away are gone from the scenes too.
     const known = new Set(cast.map((c) => c.id));
@@ -43,22 +52,51 @@ export class SceneMaker {
 
   async start() {
     setView(this);
+    this.sweep();
+    loadFaces(this.cast).then((f) => { this.faces = f; });
     if (!this.scenes.length) await this.addScene();
     else await this.choose(this.scenes[0]);
     this.showTab(this.data.items.length ? 'char' : 'place');
   }
 
+  /** Throws away recordings that no scene uses any more. (Not sooner, because of undo.) */
+  sweep() {
+    const used = new Set(this.scenes.flatMap((s) => s.items.flatMap((i) => (i.acts || []).map((a) => a.sound))));
+    for (const id of this.voices.sounds.keys()) if (!used.has(id)) { this.voices.sounds.delete(id); db.deleteSound(id).catch(console.warn); }
+  }
+
+  get acting() { return this.tab === 'act'; }
+
   // ---------- scenes ----------
 
-  async addScene(from = null) {
+  /** Asks what to make: a scene, an opening or an ending. */
+  async askScene() {
+    const card = (close, kind, icon, title, words) => h('button.scene-card', { onclick: () => close(kind) }, h('span', {}, icon), h('b', {}, title), h('em', {}, words));
+    const kind = await openDialog((close) => h('div.form', {}, h('h2', {}, 'What comes next?'), h('div.scene-cards', {},
+      card(close, 'scene', '🎬', 'A scene', 'More story'), card(close, 'open', '🌟', 'An opening', 'The name of the movie'), card(close, 'end', '🏁', 'An ending', 'The End, and who was in it'))), { className: 'wide' });
+    if (!kind) return;
+    pop();
+    await this.addScene(null, kind);
+  }
+
+  /** What a scene is called: its number, or a star or a flag. */
+  labelOf(s) { return s.kind === 'open' ? '🌟' : s.kind === 'end' ? '🏁' : String(this.scenes.filter((x) => !x.kind).indexOf(s) + 1); }
+  titleOf(s) { return s.kind === 'open' ? 'the opening' : s.kind === 'end' ? 'the ending' : 'scene ' + this.labelOf(s); }
+
+  async addScene(from = null, kind = 'scene') {
     await this.save();
-    const names = Object.keys(SETS), at = this.data ? this.scenes.indexOf(this.data) + 1 : this.scenes.length;
+    const names = Object.keys(SETS), ending = this.scenes.findIndex((s) => s.kind === 'end');
+    let at = this.data ? this.scenes.indexOf(this.data) + 1 : this.scenes.length;
+    if (kind === 'open') at = 0;
+    if (kind === 'end') at = this.scenes.length;
+    if (kind === 'scene' && !from && ending >= 0) at = min(at, ending);          // new scenes go before the ending
     const s = from ? { ...copy(from), id: db.uid(), created: Date.now() } : blankScene(this.movie.id, at, names[this.scenes.length % names.length]);
+    if (kind !== 'scene') Object.assign(s, { kind, place: this.scenes.at(kind === 'open' ? 0 : -1)?.place || 'castle', words: kind === 'open' ? openingWords(this.movie.title) : endingWords(), length: kind === 'open' ? 6 : creditsLength(this.cast.length) });
     this.scenes.splice(at, 0, s);
     await this.choose(s);
     this.touch();
     await this.renumber();
-    this.showTab(from ? this.tab : 'place');
+    this.showTab(from ? this.tab : kind === 'scene' ? 'place' : 'words');
   }
 
   async renumber() {
@@ -69,14 +107,16 @@ export class SceneMaker {
   async choose(s) {
     if (this.data && s !== this.data) await this.save();
     this.data = s;
-    this.selected = null;
+    this.selected = this.picked = null;
     this.gesture = null;
+    this.player.stop(); this.t = 0;
     this.past = []; this.future = [];
     this.stage.look = { ...HOME, ...s.view };
     await this.stage.setPlace(this.placeOf(s));
     if (this.data !== s) return;
     this.stage.limit(); this.stage.jump();
     this.sync();
+    this.voices.ready(s);
     this.showScenes(); this.showPanel(); this.showUndo();
   }
 
@@ -87,7 +127,7 @@ export class SceneMaker {
 
   async sceneMenu() {
     const i = this.scenes.indexOf(this.data), last = this.scenes.length - 1;
-    const pick = await openDialog((close) => h('div.form', {}, h('h2', {}, `Scene ${i + 1}`), h('div.menu', {},
+    const pick = await openDialog((close) => h('div.form', {}, h('h2', {}, this.titleOf(this.data).replace(/^./, (c) => c.toUpperCase())), h('div.menu', {},
       h('button.btn.btn-soft', { disabled: i === 0, onclick: () => close('left') }, '⬅️ Move earlier'),
       h('button.btn.btn-soft', { disabled: i === last, onclick: () => close('right') }, 'Move later ➡️'),
       h('button.btn.btn-soft', { onclick: () => close('copy') }, '👯 Make a copy'),
@@ -104,7 +144,7 @@ export class SceneMaker {
 
   async removeScene() {
     const gone = this.data, i = this.scenes.indexOf(gone);
-    if (!await confirmDialog({ icon: '🗑️', text: `Throw away scene ${i + 1}?`, yes: 'Throw away', no: 'Keep', danger: true })) return;
+    if (!await confirmDialog({ icon: '🗑️', text: `Throw away ${this.titleOf(gone)}?`, yes: 'Throw away', no: 'Keep', danger: true })) return;
     this.unsaved = false;
     await this.save();                              // let a save that has started finish first
     this.scenes.splice(i, 1);
@@ -135,8 +175,10 @@ export class SceneMaker {
     const s = this.data;
     s.view = { ...this.stage.look };
     try {
-      const picture = snapshot(256);
-      s.picture = await new Promise((done) => picture.toBlob(done, 'image/jpeg', 0.8));
+      // On the Action page people are in the middle of things, so keep the picture from before.
+      const picture = (!this.acting || !s.picture) && snapshot(256);
+      if (picture) { this.wordsArt.draw(s, null, lengthOf(s), this.cast, this.faces); picture.getContext('2d').drawImage(this.sheet, 0, 0, picture.width, picture.height); }
+      if (picture) s.picture = await new Promise((done) => picture.toBlob(done, 'image/jpeg', 0.8));
       await db.putScene(s);
       this.movie.updated = Date.now();
       await db.putMovie(this.movie);
@@ -151,7 +193,7 @@ export class SceneMaker {
 
   // ---------- undo ----------
 
-  capture() { return copy({ place: this.data.place, view: this.stage.look, items: this.data.items }); }
+  capture() { return copy({ place: this.data.place, view: this.stage.look, items: this.data.items, length: this.data.length, words: this.data.words }); }
 
   /** Remembers how things are, before a change. Changes with the same group close together count as one. */
   remember(group = null) {
@@ -168,7 +210,8 @@ export class SceneMaker {
     if (this.gesture || !from.length) return;
     to.push(this.capture());
     const s = from.pop();
-    this.data.place = s.place; this.data.items = s.items;
+    this.data.place = s.place; this.data.items = s.items; this.data.length = s.length; this.data.words = s.words;
+    this.player.stop();
     this.lastGroup = null;
     this.stage.look = s.view;
     this.showUndo();
@@ -227,6 +270,90 @@ export class SceneMaker {
     if (!item) return;
     this.change((s) => { s.items = s.items.filter((i) => i !== item); });
     this.selected = null;
+    unpop();
+    this.showPanel();
+  }
+
+  // ---------- acting ----------
+
+  act() { return this.item()?.acts?.find((a) => a.id === this.picked) || null; }
+  nameOf(item) { return (item.type === 'char' && this.cast.find((c) => c.id === item.who)?.name) || 'this one'; }
+
+  /** Gives someone something to do now, and shows it. */
+  addAct(item, act) {
+    insert(item, act);
+    this.picked = act.id;
+    this.sync();
+    this.touch();
+    this.showPanel();
+    this.watch(act);
+  }
+
+  addMove(move, more = {}) {
+    const item = this.item();
+    this.remember();
+    pop();
+    this.addAct(item, { id: db.uid(), kind: 'do', t: Math.round(this.t * 10) / 10, dur: MOVES[move].dur, move, ...more });
+  }
+
+  addPath(item, points) {
+    const path = smooth(points), long = pathLength(path), pace = item.type === 'char' ? 1.7 : ['car', 'plane', 'boat'].includes(item.style) ? 3.2 : 2.2;
+    this.addAct(item, { id: db.uid(), kind: 'go', t: Math.round(this.t * 10) / 10, dur: max(0.4, Math.round(long / pace / Math.sqrt(max(0.5, item.size)) * 10) / 10), path });
+  }
+
+  /** The megaphone. again: a recording to replace. */
+  async talk(again = null) {
+    const item = this.item();
+    this.stop();
+    const name = this.nameOf(item), made = await recordVoice(name === 'this one' ? 'This one' : name, this.face(item));
+    if (!made || this.item() !== item) return;
+    const sound = { id: db.uid(), movieId: this.movie.id, created: Date.now(), ...made };
+    try { await db.putSound(sound); } catch (e) { console.error(e); this.saveNote.hidden = false; return; }
+    await this.voices.add(sound);
+    this.remember();
+    const voice = again?.voice || 'mine', dur = Math.round(sound.long / VOICES[voice].rate * 100) / 100;
+    if (again) { Object.assign(again, { sound: sound.id, dur }); settle(item, again); this.touch(); this.showPanel(); this.watch(again); }
+    else this.addAct(item, { id: db.uid(), kind: 'say', t: Math.round(this.t * 10) / 10, dur, sound: sound.id, voice });
+  }
+
+  setVoice(act, voice) {
+    const item = this.item(), sound = this.voices.sounds.get(act.sound);
+    this.remember();
+    pop();
+    act.voice = voice;
+    if (sound) act.dur = Math.round(sound.long / VOICES[voice].rate * 100) / 100;
+    settle(item, act);
+    this.touch(); this.showPanel();
+    this.watch(act);
+  }
+
+  async askGrab() {
+    const wall = this.data.items.find((i) => i.type === 'wall'), lying = this.data.items.filter((i) => i.type === 'weapon').map((i) => i.style);
+    const near = [...new Set([...lying, ...(wall ? ON_WALL.filter((s) => !wall.empty?.includes(s)) : [])])], all = near.length ? near : Object.keys(WEAPONS);
+    const style = await openDialog((close) => h('div.form', {}, h('h2', {}, 'Grab which weapon?'), h('div.tiles.grab', {}, all.map((s) => this.tile(pictureOf('weapon', s), s, false, () => close(s))))));
+    if (style && this.item()) this.addMove('grab', { style });
+  }
+
+  /** Plays just one act. */
+  watch(act) { this.play(act.t, act.move === 'hide' ? endOf(act) + 0.4 : endOf(act)); }
+
+  play(from, to) { this.player.play(this.data, from, to); this.t = from; this.timeline.setPlaying(true); }
+  stop() { this.player.stop(); this.timeline.setPlaying(false); }
+
+  playOrStop() {
+    if (this.player.playing) { this.stop(); return; }
+    this.play(this.t > lengthOf(this.data) - 0.1 ? 0 : this.t);
+  }
+
+  seek(t) { this.stop(); this.t = max(0, min(lengthOf(this.data), t)); }
+
+  removeAct() {
+    const item = this.item(), act = this.act();
+    if (!act) return;
+    this.stop();
+    this.change(() => { item.acts = item.acts.filter((a) => a !== act); });
+    this.t = min(this.t, act.t);
+    this.picked = null;
     unpop();
     this.showPanel();
   }
@@ -318,7 +445,8 @@ export class SceneMaker {
     this.keys = (e) => {
       if (e.target.matches('input') || document.querySelector('.backdrop')) return;
       if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); }
-      if (e.key === 'Delete' || e.key === 'Backspace') this.takeAway();
+      if (e.key === 'Delete' || e.key === 'Backspace') { if (this.acting) this.removeAct(); else this.takeAway(); }
+      if (e.key === ' ' && this.acting) { e.preventDefault(); this.playOrStop(); }
     };
     window.addEventListener('keydown', this.keys);
     this.hide = () => { if (document.visibilityState === 'hidden') this.save(); };
@@ -340,8 +468,14 @@ export class SceneMaker {
     const hit = this.find(p.x, p.y);
     if (!hit) { this.gesture = { kind: 'look', start: p, moved: false }; return; }
     const item = hit.view.item;
+    if (this.acting) {
+      this.stop();
+      this.gesture = { kind: item.type === 'wall' ? 'look' : 'path', item, start: p, moved: false };
+      if (item.id !== this.selected || this.picked) { this.selected = item.id; this.picked = null; this.showPanel(); }
+      return;
+    }
     this.gesture = { kind: 'drag', item, start: p, moved: false, slot: hit.slot };
-    if (item.id !== this.selected) { this.selected = item.id; this.showPanel(); }
+    if (item.id !== this.selected || this.tab === 'words') { this.selected = item.id; if (this.tab === 'words') this.tab = 'char'; this.showPanel(); }
   }
 
   /** Starts moving something: works out how far the finger is from where it stands. */
@@ -393,8 +527,32 @@ export class SceneMaker {
       this.touch();
       return;
     }
+    if (g.kind === 'path') { this.lead(g, p); return; }
     if (!g.moved) { g.moved = true; this.pickUp(g); }
     this.carry(g, p);
+  }
+
+  /** On the Action page: leads someone along, and remembers the way. */
+  lead(g, p) {
+    const item = g.item;
+    if (!g.moved) {
+      g.moved = true;
+      this.remember();
+      const now = poseAt(item, this.t), foot = this.stage.toPicture(new THREE.Vector3(now.x, now.y, now.z));
+      g.off = { x: g.start.x - foot.x, y: g.start.y - foot.y };
+      g.points = [[now.x, now.y, now.z]];
+      g.high = item.type === 'sticker' || now.y > 0.02;
+      g.drag = { item, at: g.points[0], turn: now.turn, far: 0 };
+    }
+    const last = g.points.at(-1), x = p.x - g.off.x, y = p.y - g.off.y;
+    const at = g.high ? this.stage.glassAt(x, y, new THREE.Vector3(...last)) : this.stage.floorAt(x, y);
+    if (!at) return;
+    const spot = g.high ? [max(-10, min(10, at.x)), max(0, min(8, at.y)), max(-8, min(5, at.z))] : [at.x, 0, at.z], gap = hypot(spot[0] - last[0], spot[1] - last[1], spot[2] - last[2]);
+    g.drag.at = spot;
+    if (gap < 0.09) return;
+    g.points.push(spot);
+    g.drag.far += gap;
+    if (item.type === 'char' && hypot(spot[0] - last[0], spot[2] - last[2]) > 0.04) g.drag.turn = Math.atan2(spot[0] - last[0], spot[2] - last[2]);
   }
 
   /** Moves the thing being dragged to the finger. */
@@ -427,7 +585,8 @@ export class SceneMaker {
     const g = this.gesture;
     if (!g || this.pointers.size) return;
     this.gesture = null;
-    if (g.kind === 'look' && !g.moved && this.selected) { this.selected = null; this.showPanel(); }
+    if (g.kind === 'look' && !g.moved && this.selected) { this.selected = this.picked = null; this.showPanel(); }
+    if (g.kind === 'path' && g.moved) { if (pathLength(g.points) > 0.2) this.addPath(g.item, g.points); else { this.past.pop(); this.showUndo(); } return; }
     if (g.kind !== 'drag' || !g.moved) return;
     if (g.target?.type === 'char') {
       const mid = this.stage.toPicture(new THREE.Vector3(g.target.x, g.target.y, g.target.z));
@@ -473,16 +632,44 @@ export class SceneMaker {
     return this.frame;
   }
 
-  resize(w, hgt) { this.stage.resize(w, hgt); }
+  resize(w, hgt) { this.stage.resize(w, hgt); this.wordsArt.resize(w, hgt); }
 
   update(dt) {
+    if (this.acting && this.data) {
+      const end = this.player.playing && this.player.tick();
+      if (this.player.playing || end) this.t = this.player.t;
+      if (end) this.stop();
+      this.stage.perform(this.t, this.gesture?.drag);
+      this.timeline.setTime(this.t);
+    }
     this.stage.update(dt);
+    this.showPaths();
+    if (this.data) {
+      if (this.wordsT != null && (this.wordsT += dt) > 4.5) this.wordsT = null;
+      this.wordsArt.draw(this.data, this.acting ? this.t : this.wordsT ?? null, lengthOf(this.data), this.cast, this.faces);
+      if (this.tune) { this.tuneT += dt; if (this.tuneT > 4) this.hush(); else this.tune.more(this.tuneT); }
+    }
     if (this.bounce) {                              // new things land with a little bounce
       const v = this.stage.views.get(this.bounce.id), t = (this.bounce.t += dt) / 0.45;
       if (v && t < 1) { const s = 1 + Math.sin(t * PI * 2.5) * (1 - t) * 0.16; v.inner.scale.set(1 / Math.sqrt(s) * (v.scale0 ??= v.inner.scale.x), s * v.scale0, 1 / Math.sqrt(s) * v.scale0); } else { if (v?.scale0) v.inner.scale.setScalar(v.scale0); this.bounce = null; }
     }
-    this.showBox(this.pickBox, this.view());
+    this.showBox(this.pickBox, !(this.acting && (this.player.playing || this.gesture?.drag)) && this.view());
     this.showBox(this.giveBox, this.gesture?.target && this.view(this.gesture.target));
+  }
+
+  /** Draws the paths of whoever is picked, as dots on the picture. */
+  showPaths() {
+    const lines = [], item = this.acting && !this.player.playing && this.item();
+    if (item) {
+      for (const a of item.acts || []) if (a.kind === 'go') lines.push([Array.from({ length: 25 }, (_, i) => { const p = poseAt(item, a.t + a.dur * min(0.999, i / 24)); return [p.x, p.y, p.z]; }), a.id === this.picked]);
+      if (this.gesture?.points) lines.push([[...this.gesture.points, this.gesture.drag.at], true]);
+    }
+    while (this.pathArt.children.length < lines.length) this.pathArt.append(document.createElementNS('http://www.w3.org/2000/svg', 'path'));
+    [...this.pathArt.children].forEach((el, i) => {
+      const line = lines[i];
+      el.setAttribute('d', line ? 'M' + line[0].map((p) => { const s = this.stage.toPicture(new THREE.Vector3(...p)); return `${s.x.toFixed(1)} ${s.y.toFixed(1)}`; }).join('L') : '');
+      el.setAttribute('class', line?.[1] ? 'on' : '');
+    });
   }
 
   /** Draws the dashed box around something. */
@@ -501,13 +688,24 @@ export class SceneMaker {
     this.redoBtn = h('button.round', { title: 'Do it again', 'aria-label': 'Redo', onclick: () => this.redo() }, arrow('redo'));
     this.strip = h('div.cast.strip');
     this.saveNote = h('div.save-note', { hidden: true, role: 'alert' }, 'This computer is full, so your scene did not save.');
-    this.rail = h('nav.rail.short', {}, TABS.map(([id, icon, label]) => h('button.tab', { 'data-tab': id, onclick: () => { pop(); if (this.item()?.type !== id) this.selected = null; this.showTab(id); } }, h('span.tab-icon', {}, icon), h('span', {}, label))));
+    this.rail = h('nav.rail.short', {}, TABS.map(([id, icon, label]) => h('button.tab', { 'data-tab': id, onclick: () => { pop(); if (id !== 'act' && this.item()?.type !== id) this.selected = null; this.showTab(id); } }, h('span.tab-icon', {}, icon), h('span', {}, label))));
     this.panel = h('aside.panel');
     this.pickBox = h('div.pick-box', { hidden: true });
     this.giveBox = h('div.pick-box.give', { hidden: true });
-    this.glass = h('div.glass', {}, this.pickBox, this.giveBox);
+    this.pathArt = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    this.pathArt.setAttribute('class', 'paths');
+    this.sheet = h('canvas.words');
+    this.wordsArt = new WordsArt(this.sheet);
+    this.glass = h('div.glass', {}, this.sheet, this.pathArt, this.pickBox, this.giveBox);
+    this.timeline = new Timeline({
+      seek: (t) => this.seek(t), play: () => this.playOrStop(),
+      pick: (item, act) => { this.stop(); this.selected = item.id; this.picked = act?.id || null; if (act) this.t = act.t; this.showPanel(); },
+      change: (item, act, how, value) => { this.remember('time' + act.id); act[how] = value; this.t = act.t; this.touch(); this.showTimeline(); },
+      done: (item, act) => { if (act) settle(item, act); this.touch(); this.showPanel(); },
+      longer: (t) => { this.remember('longer'); this.data.length = t; this.touch(); this.showTimeline(); },
+    }, (item) => this.face(item));
     const act = (icon, label, fn) => h('button.act', { title: label, 'aria-label': label, onclick: fn }, h('span', {}, icon));
-    this.below = h('footer.below', {}, h('div.acts', {}, act('➖', 'See more', () => this.zoomBy(1.25)), act('➕', 'Look closer', () => this.zoomBy(0.8)), h('button.act', { onclick: () => this.resetLook() }, h('span', {}, '🎥'), 'Camera back')));
+    this.below = h('footer.below', {}, this.timeline.element, this.camBar = h('div.acts', {}, act('➖', 'See more', () => this.zoomBy(1.25)), act('➕', 'Look closer', () => this.zoomBy(0.8)), h('button.act', { onclick: () => this.resetLook() }, h('span', {}, '🎥'), 'Camera back')));
     const leave = (fn) => async () => { await this.save(); fn(); };
     const done = h('button.done', { title: 'Watch my movie', 'aria-label': 'Watch my movie', onclick: async () => { done.disabled = true; tada(); await this.save(); this.onDone(); } }, checkIcon());
     return h('div.maker.scenes', {},
@@ -528,29 +726,49 @@ export class SceneMaker {
     for (const [blob, url] of this.urls) if (!used.has(blob)) { URL.revokeObjectURL(url); this.urls.delete(blob); }
     const old = this.strip.scrollLeft;
     this.strip.replaceChildren(...this.scenes.map((s, i) => h('button.scene-pic' + (s === this.data ? '.on' : ''), {
-      title: s === this.data ? 'Move, copy or throw away this scene' : `Scene ${i + 1}`, 'aria-label': `Scene ${i + 1}`,
+      title: s === this.data ? 'Move, copy or throw away' : this.titleOf(s), 'aria-label': `Scene ${i + 1}`,
       onclick: () => { pop(); if (s === this.data) this.sceneMenu(); else this.choose(s); } },
-    s.picture && h('img', { src: this.url(s.picture), alt: '', draggable: false }), h('span.scene-n', {}, String(i + 1)), s === this.data && h('span.scene-more', {}, '⋯'))),
-    h('button.scene-pic.new', { title: 'Make another scene', 'aria-label': 'Make another scene', onclick: () => { pop(); this.addScene(); } }, '+'));
+    s.picture && h('img', { src: this.url(s.picture), alt: '', draggable: false }), h('span.scene-n', {}, this.labelOf(s)), s === this.data && h('span.scene-more', {}, '⋯'))),
+    h('button.scene-pic.new', { title: 'Make another scene', 'aria-label': 'Make another scene', onclick: () => { pop(); this.askScene(); } }, '+'));
     this.strip.scrollLeft = old;
     this.strip.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   showTab(id) {
+    const was = this.acting, changed = was !== (id === 'act');
     this.tab = id;
+    this.stop(); this.hush();
+    this.wordsT = id === 'words' && this.data.words ? 0 : null;
+    if (changed || !this.fitted) {
+      this.fitted = true;
+      this.picked = null; this.t = 0;
+      if (!this.acting) this.stage.perform(null);
+      this.timeline.element.hidden = !this.acting; this.camBar.hidden = this.acting;
+      fit();                                        // the timeline needs more room under the picture
+    }
     this.showPanel();
+  }
+
+  showTimeline() { if (this.acting) this.timeline.show(this.data, this.item(), this.act()); }
+
+  /** A little picture of something in the scene. */
+  face(item) {
+    if (item.type === 'sticker') return isEmoji(item.art) ? h('span', {}, item.art) : h('img', { src: stickerSrc(item.art), alt: '', draggable: false });
+    const who = item.type === 'char' && this.cast.find((c) => c.id === item.who);
+    return who ? (who.picture ? h('img', { src: this.url(who.picture), alt: '', draggable: false }) : h('span', {}, '🙂')) : h('img', { src: pictureOf(item.type, item.type === 'wall' ? 'wall' : item.style), alt: '', draggable: false });
   }
 
   showPanel() {
     if (!this.data) return;
     const item = this.item();
-    if (item) this.tab = item.type === 'wall' ? 'weapon' : item.type;
+    if (item && !this.acting && this.tab !== 'words') this.tab = item.type === 'wall' ? 'weapon' : item.type;
+    this.showTimeline();
     for (const b of this.rail.children) { b.classList.toggle('on', b.dataset.tab === this.tab); b.setAttribute('aria-pressed', b.dataset.tab === this.tab); }
     const scroll = () => this.panel.querySelector('.tile-scroll') || this.panel, key = this.tab + (this.tab === 'sticker' ? this.group : '');
     const top = scroll().scrollTop, same = this.panel.dataset.tab === key;
     this.panel.dataset.tab = key;
-    const build = { place: () => this.placePanel(), char: () => this.charPanel(), weapon: () => this.weaponPanel(), thing: () => this.thingPanel(), sticker: () => this.stickerPanel() }[this.tab];
-    this.panel.replaceChildren(...[...build(), item && this.adjust(item)].filter(Boolean));
+    const build = { place: () => this.placePanel(), char: () => this.charPanel(), weapon: () => this.weaponPanel(), thing: () => this.thingPanel(), sticker: () => this.stickerPanel(), words: () => this.wordsPanel(), act: () => this.actPanel() }[this.tab];
+    this.panel.replaceChildren(...[...build(), item && !this.acting && this.tab !== 'words' && this.adjust(item)].filter(Boolean));
     scroll().scrollTop = same ? top : 0;
   }
 
@@ -593,6 +811,72 @@ export class SceneMaker {
       h('div.tile-scroll', {}, h('div.tiles', {}, group.items.map((id) => this.tile(isEmoji(id) ? h('span.tile-face', {}, id) : stickerSrc(id), STICKER_NAMES[id] || id, false, () => { if (this.add('sticker', { art: id })) this.showPanel(); }))))];
   }
 
+  // ---------- words and music ----------
+
+  /** Changes the words. again: show them arriving once more. */
+  setWords(more, again = true, group = null) {
+    this.remember(group);
+    this.data.words = more && { ...(this.data.words || plainWords()), ...more };
+    if (more?.credits) this.data.length = max(lengthOf(this.data), creditsLength(this.cast.length));
+    this.wordsT = again && more ? 0 : null;
+    this.touch();
+    if (!group) this.showPanel();
+  }
+
+  hush() { this.tune?.stop(); this.tune = null; }
+
+  setTune(name) {
+    this.setWords({ music: name }, false);
+    this.hush();
+    this.tune = name ? startTune(name) : null; this.tuneT = 0;
+    if (!name) nope();
+  }
+
+  wordsPanel() {
+    const w = this.data.words;
+    if (!w) return [h('h2', {}, 'Words'), h('p.tip', {}, 'Put words on this scene, like “Once upon a time”.'), h('button.btn.btn-go.photo-btn', { onclick: () => { pop(); this.selected = null; this.setWords({}); } }, '🔤 Add words'),
+      h('p.tip', {}, 'For the name of your movie, or The End, tap the yellow + and pick an opening or an ending.')];
+    const box = (key, label) => h('input.words-box', { value: w[key] || '', maxLength: 60, placeholder: label, 'aria-label': label, autocomplete: 'off', spellcheck: false, oninput: (e) => this.setWords({ [key]: e.target.value }, false, 'text' + key), onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); } });
+    const chip = (key, icon, label) => h('button.chip' + (w[key] ? '.on' : ''), { 'aria-pressed': String(!!w[key]), onclick: () => { pop(); this.setWords({ [key]: !w[key] }); } }, `${icon} ${label}`);
+    return [h('h2', {}, 'Words'), box('text', 'Big words'), box('small', 'Little words'),
+      h('div.tools.three', {}, Object.entries(STYLES).map(([id, s]) => h('button.tool' + (w.style === id ? '.on' : ''), { onclick: () => { pop(); this.setWords({ style: id }); } }, h('span', {}, s.icon), s.label))),
+      swatches(w.color, (c) => { this.setWords({ color: c }, false, 'wcolor'); }, () => this.showPanel()),
+      h('div.pick-row', {}, chip('curtain', '🎭', 'Curtain'), chip('credits', '🧍', 'Everyone')),
+      h('div.tools.three', {}, [['', { icon: '🔇', label: 'No music' }], ...Object.entries(TUNES)].map(([id, t]) => h('button.tool' + ((w.music || '') === id ? '.on' : ''), { onclick: () => this.setTune(id) }, h('span', {}, t.icon), t.label))),
+      h('div.tools.few', {}, h('button.tool', { onclick: () => { pop(); this.wordsT = 0; } }, h('span', {}, '▶️'), 'Watch it'), h('button.tool', { onclick: () => { unpop(); this.hush(); this.setWords(null); } }, h('span', {}, '🗑️'), 'No words'))];
+  }
+
+  actPanel() {
+    const item = this.item(), act = this.act(), items = this.data.items.filter((i) => i.type !== 'wall');
+    if (!item || item.type === 'wall') return [h('h2', {}, 'Action!'), h('p.tip', {}, items.length ? 'Tap someone. Then drag them to make a path, or pick what they do.' : 'Put some people in your scene first!'),
+      h('div.tile-scroll', {}, h('div.tiles', {}, items.map((i) => h('button.tile', { 'aria-label': 'Pick ' + this.nameOf(i), onclick: () => { this.selected = i.id; pop(); this.showPanel(); } }, h('span.tile-face', {}, this.face(i))))))];
+    const hold = item.type === 'char' ? this.holdOf(item) : null;
+    const moves = Object.entries(MOVES).filter(([, m]) => !m.who || (m.who === 'char' && item.type === 'char') || (m.who === 'fighter' && (item.type === 'char' || (item.type === 'weapon' && SHOTS[item.style]))));
+    const tap = (id) => {
+      if (id === 'grab') this.askGrab();
+      else if (id === 'fight' && !canFight(item, hold)) toast('They need a weapon first! Try Grab.');
+      else this.addMove(id);
+    };
+    return [h('h2', {}, item.type === 'char' ? `What does ${this.nameOf(item) === 'this one' ? 'this person' : this.nameOf(item)} do?` : 'What does it do?'),
+      h('p.tip', {}, '👆 Drag them in the picture to make a path!'),
+      h('button.btn.btn-go.photo-btn', { onclick: () => { pop(); this.talk(); } }, '📣 Talk'),
+      h('div.tile-scroll', {}, h('div.tiles', {}, moves.map(([id, m]) => this.tile(h('span.tile-face', {}, m.icon), m.label, false, () => tap(id), true)))),
+      act && this.actAdjust(item, act)];
+  }
+
+  /** The buttons for changing the act that is picked. */
+  actAdjust(item, act) {
+    const long = act.kind === 'go' && pathLength(act.path);
+    const set = (dur) => { this.stop(); this.remember('dur' + act.id); act.dur = max(0.3, Math.round(dur * 20) / 20); settle(item, act); this.t = act.t; this.touch(); this.showTimeline(); };
+    const tool = (icon, label, onclick) => h('button.tool', { onclick }, h('span', {}, icon), label);
+    if (act.kind === 'say') return h('div.adjust', {},
+      h('div.tools.voices', {}, Object.entries(VOICES).map(([id, v]) => h('button.tool' + ((act.voice || 'mine') === id ? '.on' : ''), { onclick: () => this.setVoice(act, id) }, h('span', {}, v.icon), v.label))),
+      h('div.tools.few', {}, tool('▶️', 'Hear it', () => this.watch(act)), tool('📣', 'Say it again', () => this.talk(act)), tool('🗑️', 'Take away', () => this.removeAct())));
+    return h('div.adjust', {},
+      long ? slider('How fast', '🐢', '🐇', 0.4, 9, long / act.dur, (v) => set(long / v)) : act.kind === 'do' && act.move !== 'grab' && slider('How long', '⏱️', '⏳', 0.5, 20, act.dur, set),
+      h('div.tools.few', {}, tool('▶️', 'Watch it', () => this.watch(act)), tool('🗑️', 'Take away', () => this.removeAct())));
+  }
+
   /** The buttons for changing the thing that is picked. */
   adjust(item) {
     const set = (key) => (v) => this.change(() => { item[key] = v; }, key + item.id);
@@ -622,8 +906,10 @@ export class SceneMaker {
     for (const [k, fn] of Object.entries(this.handlers)) this.canvas.removeEventListener(k, fn);
     window.removeEventListener('keydown', this.keys);
     document.removeEventListener('visibilitychange', this.hide);
+    this.hush();
     setView(null);
     this.stage.close();
+    for (const f of this.faces?.values() || []) f?.close();
     for (const url of this.urls.values()) URL.revokeObjectURL(url);
   }
 }

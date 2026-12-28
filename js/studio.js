@@ -1,6 +1,6 @@
 // The 3D picture behind the buttons: one renderer shared by every screen.
 // A screen gives it a view: { scene, camera, update(dt), resize(w, h), box(w, h) }.
-// box is for a view that fills only part of the window: it returns { x, y, w, h }.
+// after() runs when a picture was just drawn. box is for a view that fills only part of the window: it returns { x, y, w, h }.
 
 import * as THREE from 'three';
 
@@ -88,6 +88,7 @@ export function frame(dt) {
   if (!view) return;
   view.update(dt);
   renderer.render(view.scene, view.camera);
+  view.after?.();
 }
 
 // If the computer can't keep up, draw a less sharp picture, in steps. If that

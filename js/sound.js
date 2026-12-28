@@ -1,6 +1,7 @@
 // Little sounds made with the Web Audio API, so there are no sound files.
 
 let audio = null;
+let bus = null;                  // everything goes through here, so a movie can be recorded
 let noise = null;
 const KEY = 'isaacs-maker-game.sound';
 
@@ -11,19 +12,22 @@ export function setSoundOn(on) {
   try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* ignore */ }
 }
 
-function ready() {
-  if (!soundOn()) return false;
+/** The sound machine: { audio, bus }, or null if this browser has none. */
+export function machine() {
   if (!audio) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return false;
+    if (!Ctx) return null;
     audio = new Ctx();
+    bus = audio.createGain();
+    bus.connect(audio.destination);
     noise = audio.createBuffer(1, audio.sampleRate / 2, audio.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
   if (audio.state === 'suspended') audio.resume();
-  return true;
+  return { audio, bus };
 }
+const ready = () => soundOn() && !!machine();
 
 function envelope(t, peak, attack, release) {
   const g = audio.createGain();
@@ -39,7 +43,7 @@ function tone(freq, start, dur, peak = 0.2, type = 'sine', slideTo = null) {
   osc.type = type;
   osc.frequency.setValueAtTime(freq, t);
   if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
-  osc.connect(envelope(t, peak, 0.01, dur)).connect(audio.destination);
+  osc.connect(envelope(t, peak, 0.01, dur)).connect(bus);
   osc.start(t);
   osc.stop(t + dur + 0.05);
 }
@@ -53,7 +57,7 @@ function swish(from, to, peak, release) {
   filter.Q.value = 0.9;
   filter.frequency.setValueAtTime(from, t);
   filter.frequency.exponentialRampToValueAtTime(to, t + release);
-  src.connect(filter).connect(envelope(t, peak, 0.02, release)).connect(audio.destination);
+  src.connect(filter).connect(envelope(t, peak, 0.02, release)).connect(bus);
   src.start(t);
   src.stop(t + release + 0.1);
 }
@@ -73,4 +77,76 @@ export const unlock = play(() => {
 export const tada = play(() => {
   for (const [f, s] of [[523, 0], [523, 0.13], [784, 0.26], [1047, 0.4]]) tone(f, s, s > 0.3 ? 0.7 : 0.18, 0.13, 'triangle');
   tone(659, 0.4, 0.7, 0.1, 'triangle');
+});
+
+// ---------- noises in a movie ----------
+
+const NOISES = {
+  boing: () => tone(190, 0, 0.26, 0.16, 'triangle', 520),
+  swing: () => swish(600, 2600, 0.32, 0.2),
+  twang: () => { tone(330, 0, 0.3, 0.16, 'sawtooth', 130); swish(1800, 3200, 0.2, 0.2); },
+  zap: () => tone(1500, 0, 0.24, 0.13, 'sawtooth', 160),
+  hum: () => tone(110, 0, 0.42, 0.13, 'sawtooth', 210),
+  magic: () => [784, 988, 1318, 1760].forEach((f, i) => tone(f, i * 0.06, 0.28, 0.09, 'triangle')),
+  boom: () => { swish(900, 70, 0.95, 0.55); tone(110, 0, 0.5, 0.4, 'sine', 34); },
+  clang: () => { tone(1180, 0, 0.32, 0.1, 'square', 1120); tone(1730, 0, 0.22, 0.07, 'square'); },
+  thud: () => { tone(130, 0, 0.2, 0.36, 'sine', 48); swish(300, 120, 0.4, 0.12); },
+  poof: () => swish(2400, 300, 0.42, 0.32),
+  up: () => tone(260, 0, 0.5, 0.13, 'triangle', 880),
+  down: () => tone(880, 0, 0.5, 0.13, 'triangle', 240),
+};
+export const makeNoise = (name) => play(NOISES[name] || (() => {}))();
+
+// ---------- music ----------
+
+// Notes one after another, a dot for "keep still". beat: seconds for each.
+export const TUNES = {
+  fanfare: { icon: '🎺', label: 'Trumpets', beat: 0.15, wave: 'sawtooth', lead: 'G4 G4 G4 C5 . . G4 . C5 . E5 . . . C5 E5 G5 . . E5 G5 . . . . . F5 F5 F5 A5 . . G5 . E5 . D5 . E5 . C5 . . . . . . .', bass: 'C3 . . . C3 . . . C3 . . . C3 . . . C3 . . . E3 . . . F3 . . . F3 . . . C3 . G3 . G2 . . . C3 . . . C3 . . .' },
+  happy: { icon: '😄', label: 'Happy', beat: 0.17, wave: 'triangle', lead: 'C5 . E5 G5 . E5 F5 . A5 . G5 . . . E5 G5 C6 . G5 . A5 . F5 . D5 . . . C5 . E5 G5 . E5 F5 . A5 . G5 . . . D5 F5 E5 . D5 . C5 . . . . . . .', bass: 'C3 . G3 . C3 . F3 . C4 . C3 . G3 . C3 . G3 . F3 . C4 . G3 . D3 . G3 . C3 . G3 . C3 . F3 . C4 . C3 . G3 . G2 . D3 . C3 . G3 . C3 . . .' },
+  spooky: { icon: '👻', label: 'Spooky', beat: 0.27, wave: 'sine', lead: 'A4 . C5 . B4 . G#4 . A4 . E5 . D#5 . . . F5 . E5 . C5 . A4 . B4 . G#4 . A4 . . .', bass: 'A2 . . . E3 . . . A2 . . . B2 . . . D3 . . . A2 . . . E2 . . . A2 . . .' },
+  space: { icon: '🪐', label: 'Space', beat: 0.2, wave: 'sine', lead: 'C4 G4 C5 E5 G5 E5 C5 G4 A3 E4 A4 C5 E5 C5 A4 E4 F3 C4 F4 A4 C5 A4 F4 C4 G3 D4 G4 B4 D5 B4 G4 D4', bass: 'C2 . . . . . . . A2 . . . . . . . F2 . . . . . . . G2 . . . . . . .' },
+  battle: { icon: '⚔️', label: 'Battle', beat: 0.14, wave: 'sawtooth', lead: 'E4 . E4 G4 . E4 A4 . B4 . A4 G4 . E4 D4 . E4 . E4 G4 . E4 D5 . B4 . A4 G4 . A4 B4 .', bass: 'E2 E2 . E2 E2 . E2 . C3 C3 . C3 D3 . D3 . E2 E2 . E2 E2 . E2 . G2 G2 . G2 B2 . B2 .' },
+};
+const NAMES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const pitch = (n) => 440 * 2 ** ((NAMES[n[0]] + (n[1] === '#' ? 1 : 0) + 12 * (Number(n.at(-1)) + 1) - 69) / 12);
+
+/** Plays a tune again and again, starting s seconds into it. Call more(s) often; stop() fades it out. */
+export function startTune(name, s = 0) {
+  const tune = TUNES[name];
+  if (!tune || !ready()) return null;
+  const out = audio.createGain(), lead = tune.lead.split(' '), bass = tune.bass.split(' '), zero = audio.currentTime + 0.05 - s;
+  out.gain.value = 1;
+  out.connect(bus);
+  let next = Math.ceil(s / tune.beat);
+  const note = (n, at, long, peak, wave) => {
+    const o = audio.createOscillator(), g = audio.createGain(), f = audio.createBiquadFilter();
+    o.type = wave; o.frequency.value = pitch(n);
+    f.type = 'lowpass'; f.frequency.value = 2200;
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(peak, at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, at + long);
+    o.connect(f).connect(g).connect(out);
+    o.start(at); o.stop(at + long + 0.03);
+  };
+  const hold = (list, i) => { let n = 1; while (n < 5 && list[(i + n) % list.length] === '.') n++; return n * tune.beat; };
+  return {
+    more(now) {
+      for (; next * tune.beat < now + 0.6; next++) {
+        const at = Math.max(audio.currentTime, zero + next * tune.beat), a = lead[next % lead.length], b = bass[next % bass.length];
+        if (a !== '.') note(a, at, hold(lead, next % lead.length) * 1.1, tune.wave === 'sawtooth' ? 0.05 : 0.09, tune.wave);
+        if (b !== '.') note(b, at, hold(bass, next % bass.length) * 1.1, 0.1, 'triangle');
+      }
+    },
+    stop() { const t = audio.currentTime; out.gain.setValueAtTime(1, t); out.gain.linearRampToValueAtTime(0, t + 0.25); setTimeout(() => out.disconnect(), 400); },
+  };
+}
+
+/** Everybody claps. */
+export const applause = play(() => {
+  for (let i = 0; i < 90; i++) {
+    const t = audio.currentTime + 0.05 + Math.random() * 2.6, src = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+    src.buffer = noise; f.type = 'bandpass'; f.frequency.value = 900 + Math.random() * 1400; f.Q.value = 1.2;
+    const loud = 0.16 * Math.min(1, (audio.currentTime + 2.9 - t) / 1.2);
+    g.gain.setValueAtTime(Math.max(0.001, loud), t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    src.connect(f).connect(g).connect(bus);
+    src.start(t, Math.random() * 0.3, 0.07);
+  }
 });

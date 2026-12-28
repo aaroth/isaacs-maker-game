@@ -5,9 +5,9 @@
 // be changed. They stand on the ground at y = 0 and face z. A person is about 1.6 tall.
 
 import * as THREE from 'three';
-import { CATALOG, WEAPONS, buildPart, g, mesh, ballG, domeG, rod, spike, ring, spun, flat, boxG, starPoints, tube } from './parts.js?v=3';
-import { lumpy } from './build.js?v=3';
-import { stickerPicture } from './stickers.js?v=3';
+import { CATALOG, WEAPONS, buildPart, g, mesh, ballG, domeG, rod, spike, ring, spun, flat, boxG, starPoints, tube } from './parts.js?v=4';
+import { lumpy } from './build.js?v=4';
+import { stickerPicture } from './stickers.js?v=4';
 
 const { PI, sin, cos } = Math;
 const round = (n, fn) => Array.from({ length: n }, (_, i) => fn(i / n * PI * 2, i));

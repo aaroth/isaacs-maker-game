@@ -7,7 +7,7 @@
 //   turn = how far round the camera may go, far = how far away.
 
 import * as THREE from 'three';
-import { dice, ball, box, rod, cone, ring, spun, tube, flat, lumpy, Pile, canvas, texture, speckle, ground, sky, clouds, clock, sway, many, shining, glow } from './build.js?v=3';
+import { dice, ball, box, rod, cone, ring, spun, tube, flat, lumpy, Pile, canvas, texture, speckle, ground, sky, clouds, clock, sway, many, shining, glow } from './build.js?v=4';
 
 const { PI, sin, cos, abs, max, min } = Math;
 const group = (...kids) => { const g = new THREE.Group(); g.add(...kids); return g; };

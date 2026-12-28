@@ -11,16 +11,19 @@
 //   wall:    the wall of weapons; empty = the styles that were taken off it
 //   thing:   style, color (see things.js)
 //   sticker: art (see stickers.js), flip
+// Any of them can have acts: what they do, and when (see acting.js). length: seconds, if the
+// scene was made longer than what happens in it.
 
 import * as THREE from 'three';
-import { Puppet, paintTexture } from './puppet.js?v=3';
-import { buildPart, dispose, WEAPONS } from './parts.js?v=3';
-import { buildWall, buildSticker } from './things.js?v=3';
-import { buildSet } from './sets.js?v=3';
-import { clearAway } from './build.js?v=3';
-import { getRenderer, studioLight } from './studio.js?v=3';
+import { Puppet, paintTexture } from './puppet.js?v=4';
+import { buildPart, dispose, WEAPONS } from './parts.js?v=4';
+import { buildWall, buildSticker } from './things.js?v=4';
+import { buildSet } from './sets.js?v=4';
+import { clearAway } from './build.js?v=4';
+import { poseAt, mixAngle, SHOTS, ROUND } from './acting.js?v=4';
+import { getRenderer, studioLight } from './studio.js?v=4';
 
-const { min, max, sin, cos } = Math;
+const { min, max, sin, cos, PI, hypot, atan2 } = Math;
 export const HOME = { yaw: 0, pitch: 0.09, far: 8.6, x: 0, y: 1.45, z: -0.6 };
 export const FLOOR = { left: -7, right: 7, back: -6.2, front: 4 };
 const _v = new THREE.Vector3(), _box = new THREE.Box3();
@@ -45,6 +48,8 @@ export class Stage {
     this.time = 0;
     this.views = new Map();                  // item id -> { item, holder, inner, box, puppet }
     this.paints = new Map();                 // character id -> their painting, shared by every copy of them
+    this.fx = new THREE.Group();             // smoke, cannonballs and other short-lived things
+    this.scene.add(this.fx);
     this.look = { ...HOME };
     this.eased = { ...HOME };
   }
@@ -111,7 +116,8 @@ export class Stage {
       const c = this.cast.find((x) => x.id === item.who);
       v.puppet = new Puppet();
       v.puppet.shared = true;
-      v.puppet.show({ ...c, weapons: { L: null, R: null, ...(item.hold || c.weapons) } });
+      v.data = c; v.grabbed = '';
+      v.puppet.show({ ...c, weapons: this.holdAt(item) });
       v.puppet.still = true; v.puppet.pose(); v.puppet.still = false;
       v.inner = v.puppet.object;
       this.paintOf(c).then((list) => { for (const [part, t] of list) v.puppet.setPaint(part, t); });
@@ -141,14 +147,16 @@ export class Stage {
     return this.paints.get(c.id);
   }
 
-  put(v, item) {
-    v.item = item;
+  put(v, item) { v.item = item; this.stand(v, item); }
+
+  /** Puts something in its place. pose has the same x, y, z, size, turn and tip as an item. */
+  stand(v, item) {
     const h = v.holder, tip = item.tip || 0;
     h.scale.setScalar(item.size);
     if (item.flip) h.scale.x *= -1;
     if (v.type === 'sticker') {              // always faces the camera; turning spins it like a wheel
       h.position.set(item.x, item.y, item.z);
-      v.inner.rotation.z = (item.turn || 0) * (item.flip ? 1 : -1);
+      v.inner.rotation.z = ((item.turn || 0) + tip) * (item.flip ? 1 : -1);
       return;
     }
     h.rotation.set(0, item.turn || 0, tip, 'ZYX');
@@ -164,6 +172,110 @@ export class Stage {
     if (v.puppet) v.puppet.free(); else dispose(v.inner);
   }
 
+  // ---------- acting ----------
+
+  /** The weapons a character has: the ones from the start, and the ones grabbed by time t. */
+  holdAt(item, t = null, grabbed = t == null ? null : poseAt(item, t).grabbed) {
+    let hold = { L: null, R: null, ...(item.hold || this.cast.find((c) => c.id === item.who)?.weapons) };
+    for (const style of grabbed || []) {
+      const lying = [...this.views.values()].find((v) => v.type === 'weapon' && v.item.style === style);
+      hold = { ...hold, [!hold.R ? 'R' : !hold.L ? 'L' : 'R']: { style, color: lying?.item.color || null } };
+    }
+    return hold;
+  }
+
+  /**
+   * Shows the scene as it is t seconds after it starts. null shows it as it was set up.
+   * drag: { item, at, far } is someone being dragged right now.
+   */
+  perform(t, drag = null) {
+    this.puffs = 0;
+    const poses = new Map(), taken = [];
+    for (const v of this.views.values()) {
+      if (t == null) { if (v.acting) this.calm(v); continue; }
+      v.acting = true;
+      const p = poseAt(v.item, t);
+      if (drag?.item === v.item) { [p.x, p.y, p.z] = drag.at; p.turn = drag.turn ?? p.turn; p.walk = 1; p.far = drag.far; p.speed = 2; p.hidden = false; }
+      poses.set(v, p);
+      if (p.grabbed) taken.push(...p.grabbed);
+    }
+    if (t == null) { this.tidy(); return; }
+    // What was grabbed is gone from the ground, or from the wall.
+    const slots = new Map();
+    for (const v of this.views.values()) if (v.type === 'wall') v.inner.traverse((o) => { if (o.userData.slot) { o.visible = true; slots.set(o.userData.slot, o); } });
+    for (const style of taken) {
+      const lying = [...poses].find(([v, p]) => v.type === 'weapon' && v.item.style === style && !p.hidden);
+      if (lying) lying[1].hidden = true; else if (slots.has(style)) slots.get(style).visible = false;
+    }
+    for (const [v, p] of poses) {
+      if (p.fight) this.fight(v, p, poses);
+      const mouth = p.say && this.mouthAt ? this.mouthAt(p.say.sound, p.say.t) : 0;
+      if (!v.puppet) p.size *= 1 + mouth * 0.09;        // things without a mouth bounce when they talk
+      this.stand(v, p);
+      v.holder.visible = !p.hidden;
+      if (p.puff != null) this.poof(p, v, p.puff);
+      if (!v.puppet) continue;
+      const grabbed = (p.grabbed || []).join();
+      if (grabbed !== v.grabbed) { v.grabbed = grabbed; v.puppet.show({ ...v.data, weapons: this.holdAt(v.item, t, p.grabbed) }); }
+      const step = 1.3 * p.size * v.data.shape.size * max(1, Math.sqrt(p.speed / 1.7));
+      v.puppet.script = { walk: p.walk * (p.y > 0.15 ? 0.2 : 1), stride: p.far / step * PI * 2, act: p.act || (p.say && { name: 'chat', t: p.say.t, dur: 99 }), mouth };
+    }
+    this.tidy();
+  }
+
+  /** Back to how it was set up. */
+  calm(v) {
+    v.acting = false;
+    v.holder.visible = true;
+    if (v.type === 'wall') v.inner.traverse((o) => { if (o.userData.slot) o.visible = true; });
+    if (v.puppet) { v.puppet.relax(); if (v.grabbed) { v.grabbed = ''; v.puppet.show({ ...v.data, weapons: this.holdAt(v.item) }); } }
+    this.stand(v, v.item);
+  }
+
+  /** Turns to the nearest other person, and shoots if the weapon can. */
+  fight(v, p, poses) {
+    let target = null, near = Infinity;
+    for (const [o, q] of poses) { const d = hypot(q.x - p.x, q.z - p.z); if (o !== v && o.type === 'char' && !q.hidden && d < near && d > 0.05) { near = d; target = [o, q]; } }
+    if (target) p.turn = mixAngle(p.turn, atan2(target[1].x - p.x, target[1].z - p.z), p.fight.k);
+    const hold = v.puppet ? this.holdAt(v.item, null, p.grabbed) : null, style = hold ? (hold.R || hold.L)?.style : v.item.style, shot = SHOTS[style];
+    if (!shot) return;
+    const size = p.size * (v.data?.shape.size || 1), fx = sin(p.turn), fz = cos(p.turn), hand = hold ? (hold.R ? 0.34 : -0.34) * size : 0, tall = v.box.max.y * p.size;
+    const from = [p.x + fx * 0.75 * size - fz * hand, p.y + (style === 'bigcannon' ? 0.5 * size : hold ? tall * 0.45 : tall * 0.7), p.z + fz * 0.75 * size + fx * hand];
+    const to = target ? [target[1].x, target[1].y + target[0].box.max.y * target[1].size * 0.5, target[1].z] : [p.x + fx * 7, from[1], p.z + fz * 7];
+    const long = max(0.3, hypot(to[0] - from[0], to[2] - from[2]) - 0.25), life = min(0.85, long / shot.speed);
+    for (let s = p.fight.s - 0.4; s >= 0; s -= ROUND) {
+      if (shot.smoke && s < 0.45) for (let i = 0; i < 5; i++) { const u = s / 0.45, a = i * 2.4; this.puff(from[0] + fx * (0.2 + u * 0.5) + cos(a) * u * 0.22, from[1] + sin(a) * u * 0.2 + u * 0.15, from[2] + fz * (0.2 + u * 0.5) + sin(a) * u * 0.2, 0.17 * sin(PI * min(1, u + 0.18)) * size, '#f3f4f6'); }
+      if (s < life) {
+        const u = s / life;
+        const b = this.puff(from[0] + (to[0] - from[0]) * u, from[1] + (to[1] - from[1]) * u + (shot.arc || 0) * sin(u * PI) * 1.2, from[2] + (to[2] - from[2]) * u, 1, shot.color, shot.glow);
+        b.scale.set(...shot.size.map((n) => n * max(0.6, size))); b.rotation.y = atan2(to[0] - from[0], to[2] - from[2]);
+        if (shot.stars) for (let i = 1; i < 5; i++) { const w = max(0, u - i * 0.07); this.puff(from[0] + (to[0] - from[0]) * w, from[1] + (to[1] - from[1]) * w + sin(i * 9 + s * 20) * 0.08, from[2] + (to[2] - from[2]) * w, 0.05 / i * 1.6, i % 2 ? '#ff8ad8' : '#8fe3ff', true); }
+      } else if (shot.boom && s < life + 0.5) {
+        const u = (s - life) / 0.5;
+        for (let i = 0; i < 9; i++) { const a = i * 2.4, up = (i % 3) - 0.7, r = shot.boom * (0.15 + u * 0.55); this.puff(to[0] + cos(a) * r, max(0.1, to[1] + up * r * 0.7), to[2] + sin(a) * r, shot.boom * 0.3 * (1 - u) * (0.7 + (i % 4) * 0.15), shot.stars ? ['#ffe14d', '#ff8ad8', '#8fe3ff'][i % 3] : ['#ffd23f', '#ff8a1f', '#f2452e'][i % 3], true); }
+      }
+    }
+  }
+
+  poof(p, v, u) {
+    const tall = (v.type === 'sticker' ? 0.5 : v.box.max.y) * p.size, wide = max(0.3, (v.box.max.x - v.box.min.x) * p.size * 0.4), low = v.type === 'sticker' ? p.y - tall : p.y;
+    for (let i = 0; i < 12; i++) { const a = i * 2.4, r = wide * (0.35 + u * 0.9); this.puff(p.x + cos(a) * r, low + tall * ((i % 4) + 0.6) / 4.4 + u * 0.2, p.z + sin(a) * r, max(0.14, tall * 0.2) * sin(PI * min(1, u * 0.85 + 0.15)), i % 3 ? '#ffffff' : '#dbe6ff'); }
+  }
+
+  /** One round puff of something. They are used again and again. */
+  puff(x, y, z, r, color, glow = false) {
+    this.puffLooks = this.puffLooks || new Map();
+    const key = color + glow;
+    if (!this.puffLooks.has(key)) this.puffLooks.set(key, glow ? new THREE.MeshBasicMaterial({ color, toneMapped: false }) : new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+    let m = this.fx.children[this.puffs];
+    if (!m) { this.puffShape = this.puffShape || new THREE.SphereGeometry(1, 14, 10); m = new THREE.Mesh(this.puffShape); this.fx.add(m); }
+    this.puffs++;
+    m.visible = true; m.material = this.puffLooks.get(key);
+    m.position.set(x, y, z); m.rotation.set(0, 0, 0); m.scale.setScalar(max(0.001, r));
+    return m;
+  }
+  tidy() { for (let i = this.puffs; i < this.fx.children.length; i++) this.fx.children[i].visible = false; }
+
   // ---------- pointing at things ----------
 
   aim(x, y) { this.ray.setFromCamera(new THREE.Vector2(x / this.size.w * 2 - 1, 1 - y / this.size.h * 2), this.camera); }
@@ -171,7 +283,7 @@ export class Stage {
   /** What is under a spot in the picture: { view, slot } or null. slot is a weapon on the wall. */
   hit(x, y, skip = null) {
     this.aim(x, y);
-    const all = [...this.views.values()].filter((v) => v !== skip).map((v) => v.holder);
+    const all = [...this.views.values()].filter((v) => v !== skip && v.holder.visible).map((v) => v.holder);
     for (const h of this.ray.intersectObjects(all, true)) {
       let o = h.object, slot = null;
       if (o.userData.solidAt && !o.userData.solidAt(h.uv)) continue;       // a see-through bit of a sticker
@@ -252,5 +364,7 @@ export class Stage {
     for (const p of this.paints.values()) p.then((list) => list.forEach(([, t]) => { t.image?.close?.(); t.dispose(); }));
     this.paints.clear();
     this.key.shadow.dispose();
+    this.puffShape?.dispose();
+    for (const m of this.puffLooks?.values() || []) m.dispose();
   }
 }
