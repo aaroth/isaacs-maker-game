@@ -7,14 +7,16 @@
 //     items: [{ id, kind: 'eye'|'nose'|'mouth'|'deco', style, color, size, turn, pair, part, at: [x, y, z] }],
 //     shoes: { style, color } | null, gloves: { style, color } | null,
 //     weapons: { L: { style, color } | null, R: ... },
+//     suit: { style, color, wear, before } | null,       (see suits.js)
 //     paint: { partName: PNG Blob }, picture: PNG Blob }
 // `at` is a cube point (see shapes.js), so things stay stuck on whatever the size.
 
 import * as THREE from 'three';
-import { BODIES, kindOf, otherSide } from './bodies.js?v=4';
-import { Surface, buildGeometry, mirrored } from './shapes.js?v=4';
-import { buildPart, dispose, WEAPONS, DECOS } from './parts.js?v=4';
-import { buildMouth, MOUTHS } from './mouths.js?v=4';
+import { BODIES, kindOf, otherSide } from './bodies.js?v=5';
+import { Surface, buildGeometry, mirrored } from './shapes.js?v=5';
+import { buildPart, dispose, WEAPONS, DECOS } from './parts.js?v=5';
+import { buildMouth, MOUTHS } from './mouths.js?v=5';
+import { buildSuit, dropSuit, suitKey, suitLift, coveredBy, helmetOf, makeBubbles, moveBubbles } from './suits.js?v=5';
 
 const { sin, cos, PI, abs, max, min } = Math;
 
@@ -74,7 +76,7 @@ export async function paintTexture(blob) {
 export const blankCharacter = (movieId, id) => ({
   id, movieId, name: '', created: Date.now(), body: 'person',
   shape: { size: 1, tall: 1, wide: 1, head: 1 },
-  colors: {}, items: [], shoes: null, gloves: null, weapons: { L: null, R: null }, paint: {}, picture: null,
+  colors: {}, items: [], shoes: null, gloves: null, weapons: { L: null, R: null }, suit: null, paint: {}, picture: null,
 });
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -94,6 +96,8 @@ export class Puppet {
     this.mouthOpen = 0;                    // set by a voice, 0..1
     this.script = null;                    // in a movie: { walk, stride, act, mouth }, and nothing by itself
     this.still = false;                    // holds still while being painted
+    this.suit = null;                      // the suit that is on: { key, pieces, breath, regulator }
+    this.wet = false;                      // under water, where a breathing helmet makes bubbles
     this.shared = false;                   // the painting is used by other copies too, so free() leaves it alone
     this.nextBlink = 2;
   }
@@ -114,6 +118,7 @@ export class Puppet {
     for (const m of this.trims || []) dispose(m);
     for (const v of this.stuck.values()) this.unstick(v);
     for (const w of this.wears.values()) dispose(w.object);
+    dropSuit(this.suit); this.bubbles?.dispose(); this.suit = this.bubbles = null;
     this.parts.clear(); this.stuck.clear(); this.wears.clear();
     this.object.clear();
     this.body = body;
@@ -216,7 +221,8 @@ export class Puppet {
       view.object.userData.wear = { slot: w.kind === 'weapon' ? 'weapon' : w.kind, side: w.side };
       this.placeWear(view);
     }
-    for (const p of this.parts.values()) p.mesh.visible = true;
+    const covered = coveredBy(this);
+    for (const p of this.parts.values()) { p.covered = covered.includes(p.name); p.mesh.visible = !p.covered; }
     for (const w of this.wears.values()) if (w.kind !== 'weapon') this.parts.get(w.on).mesh.visible = false;
   }
 
@@ -301,6 +307,7 @@ export class Puppet {
 
   stick() {
     const want = new Map();
+    this.helmet = helmetOf(this);
     for (const item of this.data.items) {
       if (!this.parts.has(item.part)) Object.assign(item, this.spotFor(item.kind, item.style), { pair: item.pair });
       want.set(item.id, { item, at: item.at, part: item.part, flip: false });
@@ -319,33 +326,45 @@ export class Puppet {
         const { kind, style, color } = w.item, skin = this.colorOf(w.part);
         v = { kind, style, color, skin };
         if (kind === 'mouth') { v.mouth = buildMouth(style, color); v.object = v.mouth.object; } else v.object = buildPart(kind, style, color, skin);
+        if (kind === 'nose' || (v.mouth && MOUTHS[style].solid)) v.deep = new THREE.Box3().setFromObject(v.object).max.z;
         v.object.userData.item = w.item.id;
         v.object.userData.twin = w.flip;
         this.stuck.set(key, v);
       }
       this.placeItem(v, w);
     }
+    const key = suitKey(this);
+    if (key === (this.suit?.key || '')) return;
+    dropSuit(this.suit);
+    this.suit = key ? { key, ...buildSuit(this) } : null;
   }
 
   placeItem(v, { item, at, part, flip }) {
     const p = this.parts.get(part), o = v.object;
     const c = new THREE.Vector3(...at);
-    const k = this.scaleOn(part, item.kind, item.style) * item.size;
+    let k = this.scaleOn(part, item.kind, item.style) * item.size;
+    // Hats go on top of a helmet. Everything else on the head goes inside it, and things on the body go on top of the suit.
+    const deco = item.kind === 'deco' ? DECOS[item.style] : null, helmet = this.helmet?.part === part || (this.helmet && part === this.def.face.muzzle) ? this.helmet : null;
+    const onTop = helmet && deco?.on === 'hat' && part === this.def.hat.part && !(deco.hair && helmet.spec);
+    const out = onTop ? helmet.lift : suitLift(this, part, at), surface = onTop ? helmet.surface : p.surface;
+    if (onTop) k *= helmet.grow;
+    const wrapped = (turned) => { const wrap = p.surface.wrapper(c, turned); return out ? (x, y, lift, to) => wrap(x, y, (lift || 0) + out, to) : wrap; };
     v.part = part;
     v.radius = k * (item.kind === 'mouth' ? 0.19 : item.kind === 'deco' ? 0.26 : 0.13);
     p.joint.add(o);
     const turn = (item.turn || 0) * (flip ? -1 : 1);
     if (v.mouth && !MOUTHS[item.style].solid) {
       v.center = p.surface.point(c);
-      v.mouth.place(p.surface.wrapper(c, turn), k);
+      v.mouth.place(wrapped(turn), k);
       return;
     }
-    const f = p.surface.frame(c);
+    const f = surface.frame(c);
+    if (out) f.p.addScaledVector(f.z, out);
     v.center = f.p;
     if (o.userData.bend) {                         // beards bend to fit the face
       o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.setScalar(1);
       const high = this.object.worldToLocal(p.joint.localToWorld(f.p.clone())).y;
-      o.userData.bend(p.surface.wrapper(c, turn), k, turn, max(0.05, high - 0.16));
+      o.userData.bend(wrapped(turn), k, turn, helmet ? 0.1 * k : max(0.05, high - 0.16));      // a beard is tucked into a helmet
       return;
     }
     const stand = item.kind === 'deco' ? DECOS[item.style].stand : 'face';
@@ -360,7 +379,7 @@ export class Puppet {
     if (turn) o.quaternion.multiply(_q.setFromAxisAngle(stand === 'top' ? UP : new THREE.Vector3(0, 0, 1), turn));
     o.position.copy(f.p);
     const lift = this.def.hat.lift;            // square heads wear hats a little higher
-    if (lift && item.kind === 'deco' && DECOS[item.style].on === 'hat' && part === this.def.hat.part) o.position.addScaledVector(f.z, lift * k * max(0, f.z.y));
+    if (lift && !onTop && deco?.on === 'hat' && part === this.def.hat.part) o.position.addScaledVector(f.z, lift * k * max(0, f.z.y));
     o.scale.set(flip ? -k : k, k, k);
     if (item.style === 'mask') {                   // bend it as much as the face bends
       const drop = f.p.clone().sub(p.surface.wrapper(c, turn)(0.3 * k, 0, 0)).dot(f.z) / k;
@@ -368,8 +387,19 @@ export class Puppet {
       o.scale.z = k * bend;
       o.position.addScaledVector(f.z, 0.035 * k * max(0, 1 - bend));
     }
+    if (helmet && !onTop) {                        // squash what would poke through the glass
+      const room = helmet.spec ? this.roomInFront(part, f.p) : helmet.lift + helmet.bulge * 0.8;
+      if (item.kind === 'nose' && v.deep * k > room) o.scale.z = max(0.2 * k, room / v.deep);
+      if (deco?.hair && deco.long) o.scale.y = k * 0.62;
+    }
     v.baseY = k;
     v.mouth?.setOpen(0);
+  }
+
+  /** How much space there is between a spot on the face and the glass of the helmet. */
+  roomInFront(part, spot) {
+    const glass = this.helmet.surface.point(new THREE.Vector3(0, 0, 1)).z, z = spot.z + (part === 'head' ? 0 : this.parts.get(part).joint.position.z);
+    return max(0.03, glass - z - 0.02);
   }
 
   unstick(v) { v.object.removeFromParent(); dispose(v.object); }
@@ -383,6 +413,7 @@ export class Puppet {
 
   update(dt) {
     this.time += dt;
+    this.breathe();
     if (this.script) {
       const s = this.script;
       this.walking = s.walk; this.stride = s.stride; this.act = s.act; this.mouthOpen = s.mouth;
@@ -397,6 +428,15 @@ export class Puppet {
     this.walking += (target - this.walking) * min(1, dt * 7);
     this.stride += dt * 7.5 * this.walking;
     this.pose();
+  }
+
+  /** Bubbles, when somebody with a breathing helmet is under water. */
+  breathe() {
+    const on = this.wet && this.suit?.breath;
+    if (this.bubbles) this.bubbles.visible = !!on;
+    if (!on) return;
+    if (!this.bubbles) this.object.add(this.bubbles = makeBubbles());
+    moveBubbles(this.bubbles, this.suit.breath, this.time);
   }
 
   turn(name, x = 0, y = 0, z = 0) {
@@ -496,6 +536,9 @@ export class Puppet {
 
     for (const v of this.wears.values()) if (v.style === 'bigcannon') for (const o of v.object.children) if (o.name === 'wheel') o.rotation.x = s * 0.55;
 
+    const piece = this.suit?.regulator;            // the scuba mouthpiece wobbles while talking
+    if (piece) { piece.position.z = 0.012 * talk; piece.rotation.x = 0.16 * talk; }
+
     // Blinking, talking and flapping.
     let shut = 1;
     if (calm) {
@@ -523,6 +566,7 @@ export class Puppet {
     for (const m of this.trims) dispose(m);
     for (const v of this.stuck.values()) dispose(v.object);
     for (const w of this.wears.values()) dispose(w.object);
+    dropSuit(this.suit); this.bubbles?.dispose(); this.suit = this.bubbles = null;
     this.object.removeFromParent();
   }
 }

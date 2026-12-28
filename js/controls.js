@@ -2,13 +2,14 @@
 // things, sliders and colour swatches.
 
 import * as THREE from 'three';
-import { h } from './ui.js?v=4';
-import { CATALOG, buildPart, dispose } from './parts.js?v=4';
-import { buildWall } from './things.js?v=4';
-import { MOUTHS, buildMouth } from './mouths.js?v=4';
-import { Puppet, blankCharacter } from './puppet.js?v=4';
-import { photograph } from './studio.js?v=4';
-import { pop } from './sound.js?v=4';
+import { h } from './ui.js?v=5';
+import { CATALOG, buildPart, dispose } from './parts.js?v=5';
+import { buildWall } from './things.js?v=5';
+import { MOUTHS, buildMouth } from './mouths.js?v=5';
+import { Puppet, blankCharacter } from './puppet.js?v=5';
+import { wearSuit } from './suits.js?v=5';
+import { photograph } from './studio.js?v=5';
+import { pop } from './sound.js?v=5';
 
 export const COLORS = ['#e4312b', '#ff7a1a', '#ffc21a', '#8fd129', '#2fa84f', '#19b8b0', '#35b6f2', '#2a62d8', '#6a3fd0', '#b04fe0', '#ff4fa0', '#ffb3cf',
   '#f7d0ac', '#e2a171', '#a8683c', '#6b3f22', '#ffffff', '#c3c9d1', '#6d7580', '#17181d'];
@@ -25,6 +26,14 @@ export function pictureOf(kind, style) {
     p.show({ ...blankCharacter('', ''), body: style });
     p.still = true; p.pose();
     object = p.object; clean = () => p.free();
+  } else if (kind === 'suit') {
+    const p = new Puppet(), d = blankCharacter('', '');
+    p.show(d);
+    for (const [k, s] of [['eye', 'round'], ['mouth', 'smile']]) { const spot = p.spotFor(k, s); d.items.push({ id: k, kind: k, style: s, color: null, size: 1, turn: 0, pair: !!spot.pair, part: spot.part, at: spot.at }); }
+    wearSuit(d, { style });
+    p.show(d);
+    p.still = true; p.pose();
+    object = p.object; view = { size: 180, yaw: 0.4 }; clean = () => p.free();
   } else if (kind === 'mouth') {
     const m = buildMouth(style);
     if (!MOUTHS[style].solid) m.place((x, y, lift, out = new THREE.Vector3()) => out.set(x, y, lift - x * x * 0.9), 1);

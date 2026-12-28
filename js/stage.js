@@ -15,13 +15,13 @@
 // scene was made longer than what happens in it.
 
 import * as THREE from 'three';
-import { Puppet, paintTexture } from './puppet.js?v=4';
-import { buildPart, dispose, WEAPONS } from './parts.js?v=4';
-import { buildWall, buildSticker } from './things.js?v=4';
-import { buildSet } from './sets.js?v=4';
-import { clearAway } from './build.js?v=4';
-import { poseAt, mixAngle, SHOTS, ROUND } from './acting.js?v=4';
-import { getRenderer, studioLight } from './studio.js?v=4';
+import { Puppet, paintTexture } from './puppet.js?v=5';
+import { buildPart, dispose, WEAPONS } from './parts.js?v=5';
+import { buildWall, buildSticker } from './things.js?v=5';
+import { buildSet } from './sets.js?v=5';
+import { clearAway } from './build.js?v=5';
+import { poseAt, mixAngle, SHOTS, ROUND } from './acting.js?v=5';
+import { getRenderer, studioLight } from './studio.js?v=5';
 
 const { min, max, sin, cos, PI, hypot, atan2 } = Math;
 export const HOME = { yaw: 0, pitch: 0.09, far: 8.6, x: 0, y: 1.45, z: -0.6 };
@@ -350,7 +350,7 @@ export class Stage {
     this.camera.updateMatrixWorld();
     this.set?.tick(this.time);
     for (const v of this.views.values()) {
-      v.puppet?.update(dt);
+      if (v.puppet) { v.puppet.wet = this.place === 'underwater'; v.puppet.update(dt); }
       if (v.type === 'sticker') v.holder.rotation.y = e.yaw;
       v.inner.userData.tick?.(this.time);
     }

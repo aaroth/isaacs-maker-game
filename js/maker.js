@@ -1,21 +1,22 @@
 // The character maker: pick a body, stretch it, paint it, and stick things on.
 
 import * as THREE from 'three';
-import * as db from './db.js?v=4';
-import { h, confirmDialog, checkIcon, arrow } from './ui.js?v=4';
-import { BODIES, BODY_ORDER, otherSide } from './bodies.js?v=4';
-import { cubeFromUv, mirrored, toCube } from './shapes.js?v=4';
-import { CATALOG } from './parts.js?v=4';
-import { MOUTHS } from './mouths.js?v=4';
-import { pictureOf, slider, swatches, COLORS } from './controls.js?v=4';
-import { Puppet, blankCharacter, blankPaint } from './puppet.js?v=4';
-import { Painter, PATTERNS, STAMPS, stampTexture, hexToRgb } from './paint.js?v=4';
-import { getRenderer, addLights, setView, photograph } from './studio.js?v=4';
-import { pop, unpop, splat, whoosh, tada } from './sound.js?v=4';
+import * as db from './db.js?v=5';
+import { h, confirmDialog, checkIcon, arrow } from './ui.js?v=5';
+import { BODIES, BODY_ORDER, otherSide } from './bodies.js?v=5';
+import { cubeFromUv, mirrored, toCube } from './shapes.js?v=5';
+import { CATALOG } from './parts.js?v=5';
+import { SUITS, wearSuit } from './suits.js?v=5';
+import { MOUTHS } from './mouths.js?v=5';
+import { pictureOf, slider, swatches, COLORS } from './controls.js?v=5';
+import { Puppet, blankCharacter, blankPaint } from './puppet.js?v=5';
+import { Painter, PATTERNS, STAMPS, stampTexture, hexToRgb } from './paint.js?v=5';
+import { getRenderer, addLights, setView, photograph } from './studio.js?v=5';
+import { pop, unpop, splat, whoosh, tada } from './sound.js?v=5';
 
 const TABS = [
   ['body', '🧍', 'Body'], ['size', '📏', 'Size'], ['color', '🎨', 'Color'], ['eye', '👀', 'Eyes'], ['mouth', '👄', 'Mouth'],
-  ['nose', '👃', 'Nose'], ['shoes', '👟', 'Shoes'], ['gloves', '🧤', 'Gloves'], ['weapon', '⚔️', 'Weapons'], ['deco', '🎩', 'Decorate'],
+  ['nose', '👃', 'Nose'], ['shoes', '👟', 'Shoes'], ['gloves', '🧤', 'Gloves'], ['suit', '🧑‍🚀', 'Suits'], ['weapon', '⚔️', 'Weapons'], ['deco', '🎩', 'Decorate'],
 ];
 const BRUSHES = [0.014, 0.03, 0.06, 0.115];
 const SIZES = [
@@ -387,6 +388,7 @@ export class Maker {
     const d = this.data;
     if (this.tab === 'shoes' || this.tab === 'gloves') return d[this.tab];
     if (this.tab === 'weapon') return d.weapons[this.hand];
+    if (this.tab === 'suit') return d.suit;
     const item = this.item();
     if (item && item.kind === this.tab) return item;
     return this.itemsOf(this.tab).at(-1) || null;
@@ -398,9 +400,11 @@ export class Maker {
 
   hitBody(x, y) {
     this.aim(x, y);
-    const meshes = [...this.puppet.parts.values()].filter((p) => p.mesh.visible).map((p) => p.mesh);
+    // Things can be put on top of a suit, but painting doesn't go through it.
+    const meshes = [...this.puppet.parts.values()].filter((p) => p.mesh.visible || (p.covered && this.tab !== 'color')).map((p) => p.mesh);
     const hit = this.ray.intersectObjects(meshes, false)[0];
     if (!hit) return null;
+    if (this.tab === 'color' && this.puppet.suit && this.ray.intersectObjects(this.puppet.suit.pieces, true)[0]?.distance < hit.distance) return null;
     const part = this.puppet.parts.get(hit.object.userData.part);
     const cube = cubeFromUv(hit.uv.x, hit.uv.y, part.spec.paint);
     return { part, cube, distance: hit.distance, spot: part.joint.worldToLocal(hit.point.clone()), out: part.surface.normal(cube) };
@@ -408,7 +412,7 @@ export class Maker {
 
   hitThing(x, y) {
     this.aim(x, y);
-    const all = [...this.puppet.stuck.values(), ...this.puppet.wears.values()].map((v) => v.object);
+    const all = [...[...this.puppet.stuck.values(), ...this.puppet.wears.values()].map((v) => v.object), ...(this.puppet.suit?.pieces || [])];
     const hit = this.ray.intersectObjects(all, true)[0];
     if (!hit) return null;
     let o = hit.object;
@@ -462,7 +466,8 @@ export class Maker {
         this.selected = item.id;
         this.gesture = { kind: 'drag', item, twin: thing.twin, startX: x, startY: y, moved: false };
         if (this.tab !== item.kind) this.showTab(item.kind); else this.showPanel();
-      } else {
+      } else if (thing.wear.slot === 'suit') this.gesture.suit = true;      // a suit is nearly everywhere, so dragging it still turns the character
+      else {
         this.selected = null;
         if (thing.wear.slot === 'weapon') this.hand = thing.wear.side;
         this.showTab(thing.wear.slot);
@@ -513,6 +518,7 @@ export class Maker {
     if (!g) return;
     if (g.kind === 'turn' && !g.moved) {
       if (this.tab === 'color') this.tapPaint(e.clientX, e.clientY);
+      else if (g.suit && this.tab !== 'suit') { this.selected = null; this.showTab('suit'); }
       else if (this.selected) { this.selected = null; this.showPanel(); }
     }
   }
@@ -713,7 +719,7 @@ export class Maker {
     const scroll = () => this.panel.querySelector('.tile-scroll') || this.panel;
     const top = scroll().scrollTop, same = this.panel.dataset.tab === this.tab;
     this.panel.dataset.tab = this.tab;
-    const build = { body: () => this.bodyPanel(), size: () => this.sizePanel(), color: () => this.colorPanel() }[this.tab] || (() => this.partPanel(this.tab));
+    const build = { body: () => this.bodyPanel(), size: () => this.sizePanel(), color: () => this.colorPanel(), suit: () => this.suitPanel() }[this.tab] || (() => this.partPanel(this.tab));
     this.panel.replaceChildren(...build().filter(Boolean));
     scroll().scrollTop = same ? top : 0;
     this.walkBtn.classList.toggle('on', !!this.puppet?.wantWalk);
@@ -751,6 +757,28 @@ export class Maker {
       t === 'stamp' && h('div.pick-row', {}, ['Small', 'Medium', 'Big'].map((label, i) => h('button.chip' + (this.stampSize === i ? '.on' : ''), { onclick: () => { this.stampSize = i; pop(); this.showPanel(); } }, label))),
       t !== 'stamp' && t !== 'eraser' && !(t === 'pattern' && this.patternKind === 'rainbow') && this.swatches(this.color, (c) => { this.color = c; }, t === 'brush' ? ['rainbow'] : []),
       h('p.tip', {}, { brush: 'Draw on your character!', eraser: 'Rub out your painting.', bucket: 'Tap a part to fill it. Tap hats and weapons too!', pattern: 'Tap a part to cover it.', stamp: 'Tap to stamp!' }[t]),
+      this.data.suit && t !== 'bucket' && h('p.tip', {}, 'Use Fill to color the suit.'),
+    ];
+  }
+
+  suitPanel() {
+    const suit = this.data.suit, mask = suit && SUITS[suit.style].mask;
+    const put = (next) => { this.change((d) => wearSuit(d, next)); next ? pop() : unpop(); this.showPanel(); };
+    const wear = suit && [['all', `Suit and ${mask}`], ['helmet', `Just the ${mask}`], ['suit', `No ${mask}`]];
+    return [
+      h('h2', {}, 'Pick a suit'),
+      h('div.tile-scroll', {}, h('div.tiles.big', {}, Object.keys(SUITS).map((style) => {
+        const on = suit?.style === style, t = this.tile('suit', style, on, () => put(on ? null : { style, wear: suit?.wear }));
+        t.append(h('span', {}, SUITS[style].label));
+        return t;
+      }))),
+      suit && h('div.adjust', {},
+        h('div.pick-row.wrap', {}, wear.map(([id, label]) => h('button.chip' + (suit.wear === id ? '.on' : ''), { 'aria-pressed': String(suit.wear === id), onclick: () => put({ ...suit, wear: id }) }, label))),
+        this.pickColor && this.swatches(suit.color, (c) => this.change((d) => { d.suit.color = c; }, 'suitcolor')),
+        h('div.tools.few', {},
+          h('button.tool' + (this.pickColor ? '.on' : ''), { onclick: () => { this.pickColor = !this.pickColor; pop(); this.showPanel(); } }, h('span', {}, '🎨'), 'Color'),
+          h('button.tool', { onclick: () => put(null) }, h('span', {}, '🗑️'), 'Take off'))),
+      !suit && h('p.tip', {}, 'Helmets to breathe in space and under the sea!'),
     ];
   }
 
