@@ -1,5 +1,6 @@
 // The 3D picture behind the buttons: one renderer shared by every screen.
-// A screen gives it a view: { scene, camera, update(dt), resize(w, h) }.
+// A screen gives it a view: { scene, camera, update(dt), resize(w, h), box(w, h) }.
+// box is for a view that fills only part of the window: it returns { x, y, w, h }.
 
 import * as THREE from 'three';
 
@@ -61,11 +62,14 @@ export function addLights(scene, { reach = 2.6, power = 2.15 } = {}) {
   return key;
 }
 
-function fit() {
+/** Fits the picture to the window (or to the view's box). */
+export function fit() {
   if (!renderer || !view) return;
-  const w = window.innerWidth, h = window.innerHeight;
-  renderer.setSize(w, h);
-  view.resize?.(w, h);
+  const box = view.box?.(window.innerWidth, window.innerHeight) || { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
+  Object.assign(renderer.domElement.style, { left: box.x + 'px', top: box.y + 'px' });
+  renderer.domElement.classList.toggle('framed', !!view.box);
+  renderer.setSize(box.w, box.h);
+  view.resize?.(box.w, box.h);
 }
 
 export function setView(next) {
@@ -108,6 +112,17 @@ function loop(now) {
 }
 
 // ---------- little pictures ----------
+
+/** What is on the screen right now, as a small picture w wide. */
+export function snapshot(w) {
+  renderer.render(view.scene, view.camera);
+  const from = renderer.domElement, c = document.createElement('canvas');
+  c.width = w; c.height = Math.round(w * from.height / from.width);
+  const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(from, 0, 0, c.width, c.height);
+  return c;
+}
 
 let booth = null;
 /** A small see-through picture of an object, as a canvas. */

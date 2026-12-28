@@ -1,11 +1,11 @@
 // The stage: after the check mark, the whole cast comes out and takes a bow.
-// Making scenes will start from here.
+// Then it is time to make scenes.
 
 import * as THREE from 'three';
-import { h } from './ui.js?v=2';
-import { Puppet } from './puppet.js?v=2';
-import { getRenderer, addLights, setView } from './studio.js?v=2';
-import { pop } from './sound.js?v=2';
+import { h } from './ui.js?v=3';
+import { Puppet } from './puppet.js?v=3';
+import { getRenderer, addLights, setView } from './studio.js?v=3';
+import { pop } from './sound.js?v=3';
 
 function curtain(width, height, folds, color) {
   const geo = new THREE.PlaneGeometry(width, height, folds * 10, 1);
@@ -21,7 +21,7 @@ function curtain(width, height, folds, color) {
 }
 
 export class Lineup {
-  constructor(movie, cast, { onBack, onHome }) {
+  constructor(movie, cast, { onBack, onNext }) {
     this.cast = cast;
     getRenderer();
     this.scene = new THREE.Scene();
@@ -30,10 +30,10 @@ export class Lineup {
     this.element = h('div.lineup', {},
       h('div.lineup-title', {}, h('span', {}, 'The cast of'), h('h1', {}, movie.title)),
       h('div.lineup-bottom', {},
-        h('p', {}, 'Great cast! Making scenes comes next.'),
+        h('p', {}, 'Great cast!'),
         h('div.confirm-buttons', {},
-          h('button.btn.btn-go', { onclick: () => { pop(); onBack(); } }, 'Change my characters'),
-          h('button.btn.btn-soft', { onclick: () => { pop(); onHome(); } }, 'My movies'))));
+          h('button.btn.btn-soft.btn-big', { onclick: () => { pop(); onBack(); } }, 'Change my characters'),
+          h('button.btn.btn-go.btn-big', { onclick: () => { pop(); onNext(); } }, '🎬 Make my scenes'))));
     this.time = 0;
   }
 

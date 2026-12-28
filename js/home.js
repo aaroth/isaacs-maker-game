@@ -1,9 +1,9 @@
 // The front page (movies, TV shows, video games) and the shelf of movies.
 
-import * as db from './db.js?v=2';
-import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=2';
-import { hasPassword, passwordSettings, isLocked } from './lock.js?v=2';
-import { soundOn, setSoundOn, pop, unpop, nope, tada } from './sound.js?v=2';
+import * as db from './db.js?v=3';
+import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=3';
+import { hasPassword, passwordSettings, isLocked } from './lock.js?v=3';
+import { soundOn, setSoundOn, pop, unpop, nope, tada } from './sound.js?v=3';
 
 const POSTERS = ['#e4312b', '#2a62d8', '#2fa84f', '#ff7a1a', '#6a3fd0', '#19b8b0', '#ff4fa0', '#24304a'];
 
@@ -33,10 +33,10 @@ export async function shelfScreen({ go }) {
   const movies = (await db.getMovies()).sort((a, b) => b.updated - a.updated);
   const urls = [];
   const cards = await Promise.all(movies.map(async (m) => {
-    const cast = (await db.getCast(m.id)).filter((c) => c.picture);
+    const [all, scenes] = await Promise.all([db.getCast(m.id), db.getScenes(m.id)]), cast = all.filter((c) => c.picture);
     const stars = cast.slice(0, 3).map((c) => { const u = URL.createObjectURL(c.picture); urls.push(u); return h('img', { src: u, alt: '' }); });
     return h('div.poster-slot', {},
-      h('button.poster', { style: { '--c': m.color }, onclick: () => { pop(); go(`#/movie/${m.id}/cast`); } },
+      h('button.poster', { style: { '--c': m.color }, onclick: () => { pop(); go(`#/movie/${m.id}/${scenes.length ? 'scenes' : 'cast'}`); } },
         h('span.poster-stars.n' + stars.length, {}, stars.length ? stars : '🎬'),
         h('span.poster-title', {}, m.title)),
       h('div.poster-tools', {},

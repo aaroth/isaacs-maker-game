@@ -11,10 +11,10 @@
 // `at` is a cube point (see shapes.js), so things stay stuck on whatever the size.
 
 import * as THREE from 'three';
-import { BODIES, kindOf, otherSide } from './bodies.js?v=2';
-import { Surface, buildGeometry, mirrored } from './shapes.js?v=2';
-import { buildPart, dispose, WEAPONS, DECOS } from './parts.js?v=2';
-import { buildMouth, MOUTHS } from './mouths.js?v=2';
+import { BODIES, kindOf, otherSide } from './bodies.js?v=3';
+import { Surface, buildGeometry, mirrored } from './shapes.js?v=3';
+import { buildPart, dispose, WEAPONS, DECOS } from './parts.js?v=3';
+import { buildMouth, MOUTHS } from './mouths.js?v=3';
 
 const { sin, cos, PI, abs, max, min } = Math;
 
@@ -93,6 +93,7 @@ export class Puppet {
     this.stride = 0;
     this.mouthOpen = 0;                    // set by a voice, 0..1
     this.still = false;                    // holds still while being painted
+    this.shared = false;                   // the painting is used by other copies too, so free() leaves it alone
     this.nextBlink = 2;
   }
 
@@ -109,6 +110,7 @@ export class Puppet {
 
   makeBody(body) {
     for (const p of this.parts.values()) p.mesh.material.dispose();
+    for (const m of this.trims || []) dispose(m);
     for (const v of this.stuck.values()) this.unstick(v);
     for (const w of this.wears.values()) dispose(w.object);
     this.parts.clear(); this.stuck.clear(); this.wears.clear();
@@ -164,7 +166,7 @@ export class Puppet {
       const arm = this.parts.get('arm' + side);
       this.holding[side] = !!w && !this.def.fourLegs;
       if (!this.holding[side] || !arm) continue;
-      const lift = { up: -0.95, aim: -1.35, shield: -0.75, bow: -1.3 }[WEAPONS[w.style].hold];
+      const lift = { up: -0.95, aim: -1.35, shield: -0.75, bow: -1.3, roll: -0.6 }[WEAPONS[w.style].hold];
       arm.rest.set(lift, 0, arm.rest.z * 0.75);
     }
     for (const p of this.parts.values()) p.joint.rotation.copy(p.rest);
@@ -238,6 +240,13 @@ export class Puppet {
       const hold = WEAPONS[w.style].hold, m = w.side === 'L' ? 1 : -1;
       const mount = this.layout.mounts?.[w.side];
       o.scale.setScalar(this.layout.hold);
+      if (hold === 'roll') {                   // stands on the ground, right beside the hand
+        const hand = this.object.worldToLocal(p.joint.getWorldPosition(new THREE.Vector3()));
+        const body = this.layout.parts.find((x) => x.name === 'torso').scale[0] * 0.3;
+        o.position.set(m * (max(abs(hand.x), body) + 0.33 * this.layout.hold), 0, 0.12);
+        this.object.add(o);
+        return;
+      }
       if (mount) {                             // animals carry weapons on their sides
         this.parts.get(mount.on).joint.add(o);
         o.position.set(...mount.pos);
@@ -332,6 +341,12 @@ export class Puppet {
     }
     const f = p.surface.frame(c);
     v.center = f.p;
+    if (o.userData.bend) {                         // beards bend to fit the face
+      o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.setScalar(1);
+      const high = this.object.worldToLocal(p.joint.localToWorld(f.p.clone())).y;
+      o.userData.bend(p.surface.wrapper(c, turn), k, turn, max(0.05, high - 0.16));
+      return;
+    }
     const stand = item.kind === 'deco' ? DECOS[item.style].stand : 'face';
     if (stand === 'back' && this.def.fourLegs) {   // on four legs, "up" for a cape or a jetpack is towards the head
       const up = new THREE.Vector3(0, 0.5, 0.87).addScaledVector(f.z, -f.z.dot(new THREE.Vector3(0, 0.5, 0.87)));
@@ -442,6 +457,8 @@ export class Puppet {
     this.turn('tail', 0, 0, calm * sin(t * (5 + 5 * w)) * 0.35);
     this.turn('earL', calm * 0.04 * sin(t * 1.7), 0, 0); this.turn('earR', calm * 0.04 * sin(t * 1.7), 0, 0);
 
+    for (const v of this.wears.values()) if (v.style === 'bigcannon') for (const o of v.object.children) if (o.name === 'wheel') o.rotation.x = s * 0.55;
+
     // Blinking, talking and flapping.
     let shut = 1;
     if (calm) {
@@ -449,7 +466,7 @@ export class Puppet {
       if (t > this.nextBlink) shut = max(0.08, abs((t - this.nextBlink) / 0.08 - 1));
     }
     for (const v of this.stuck.values()) {
-      if (v.kind === 'eye') v.object.scale.y = v.baseY * shut;
+      if (v.kind === 'eye') { if (v.object.userData.blink) v.object.userData.blink((shut - 0.08) / 0.92); else v.object.scale.y = v.baseY * shut; }
       if (v.mouth) v.mouth.setOpen(talk);
       if (v.style === 'wings' || v.style === 'batwings') {
         const flap = calm * sin(t * (3 + 12 * (lift > 0.06 ? 1 : 0))) * (0.14 + (lift > 0.06 ? 0.35 : 0));
@@ -465,7 +482,8 @@ export class Puppet {
   }
 
   free() {
-    for (const p of this.parts.values()) { if (p.mesh.material.map !== blankPaint) p.mesh.material.map.dispose(); p.mesh.material.dispose(); }
+    for (const p of this.parts.values()) { if (p.mesh.material.map !== blankPaint && !this.shared) p.mesh.material.map.dispose(); p.mesh.material.dispose(); }
+    for (const m of this.trims) dispose(m);
     for (const v of this.stuck.values()) dispose(v.object);
     for (const w of this.wears.values()) dispose(w.object);
     this.object.removeFromParent();

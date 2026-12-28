@@ -1,8 +1,10 @@
 // Saving movies in the browser (IndexedDB). Nothing is ever sent anywhere.
-// Two stores: "movies", and "characters" (each one belongs to a movie).
+// "movies", and the things that belong to a movie: "characters", "scenes", "photos"
+// (backgrounds from the camera) and "sounds" (recorded voices).
 
 const DB_NAME = 'isaacs-maker-game';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+const PIECES = ['characters', 'scenes', 'photos', 'sounds'];
 let dbPromise = null;
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -14,9 +16,7 @@ function openDB() {
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains('movies')) db.createObjectStore('movies', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('characters')) {
-          db.createObjectStore('characters', { keyPath: 'id' }).createIndex('movieId', 'movieId');
-        }
+        for (const name of PIECES) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' }).createIndex('movieId', 'movieId');
       };
       req.onsuccess = () => {
         // If a newer version of the game opens in another tab, let it upgrade.
@@ -47,21 +47,36 @@ export const getMovie = (id) => run('movies', 'readonly', (t) => t.objectStore('
 export const putMovie = (movie) => run('movies', 'readwrite', (t) => { t.objectStore('movies').put(movie); });
 
 export function deleteMovie(id) {
-  return run(['movies', 'characters'], 'readwrite', (t) => {
+  return run(['movies', ...PIECES], 'readwrite', (t) => {
     t.objectStore('movies').delete(id);
-    const chars = t.objectStore('characters');
-    const req = chars.index('movieId').getAllKeys(id);
-    req.onsuccess = () => { for (const key of req.result) chars.delete(key); };
+    for (const name of PIECES) {
+      const store = t.objectStore(name), req = store.index('movieId').getAllKeys(id);
+      req.onsuccess = () => { for (const key of req.result) store.delete(key); };
+    }
   });
 }
 
+const piecesOf = (store, movieId) => run(store, 'readonly', (t) => t.objectStore(store).index('movieId').getAll(movieId));
+const put = (store, thing) => run(store, 'readwrite', (t) => { t.objectStore(store).put(thing); });
+const remove = (store, id) => run(store, 'readwrite', (t) => { t.objectStore(store).delete(id); });
+
 /** The characters of a movie, in the order they were made. */
-export async function getCast(movieId) {
-  const list = await run('characters', 'readonly', (t) => t.objectStore('characters').index('movieId').getAll(movieId));
-  return list.sort((a, b) => a.created - b.created);
-}
-export const putCharacter = (c) => run('characters', 'readwrite', (t) => { t.objectStore('characters').put(c); });
-export const deleteCharacter = (id) => run('characters', 'readwrite', (t) => { t.objectStore('characters').delete(id); });
+export const getCast = async (movieId) => (await piecesOf('characters', movieId)).sort((a, b) => a.created - b.created);
+export const putCharacter = (c) => put('characters', c);
+export const deleteCharacter = (id) => remove('characters', id);
+
+/** The scenes of a movie, in the order they play. */
+export const getScenes = async (movieId) => (await piecesOf('scenes', movieId)).sort((a, b) => a.order - b.order);
+export const putScene = (s) => put('scenes', s);
+export const deleteScene = (id) => remove('scenes', id);
+
+export const getPhotos = async (movieId) => (await piecesOf('photos', movieId)).sort((a, b) => a.created - b.created);
+export const putPhoto = (p) => put('photos', p);
+export const deletePhoto = (id) => remove('photos', id);
+
+export const getSounds = (movieId) => piecesOf('sounds', movieId);
+export const putSound = (s) => put('sounds', s);
+export const deleteSound = (id) => remove('sounds', id);
 
 /** Asks the browser not to clear the movies when the disk gets full. */
 export async function keepForever() {

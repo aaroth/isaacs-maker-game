@@ -63,6 +63,8 @@ const play = (fn) => () => { try { if (ready()) fn(); } catch { /* sound is opti
 export const pop = play(() => tone(520, 0, 0.12, 0.2, 'sine', 980));
 export const unpop = play(() => tone(700, 0, 0.14, 0.18, 'sine', 260));
 export const splat = play(() => { swish(900, 260, 0.35, 0.16); tone(240, 0, 0.12, 0.16, 'sine', 120); });
+export const shutter = play(() => swish(5000, 2000, 0.4, 0.08));
+export const tick = play(() => tone(880, 0, 0.07, 0.12, 'triangle'));
 export const whoosh = play(() => swish(400, 2400, 0.25, 0.3));
 export const nope = play(() => { tone(220, 0, 0.16, 0.16, 'triangle'); tone(165, 0.15, 0.24, 0.16, 'triangle'); });
 export const unlock = play(() => {

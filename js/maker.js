@@ -1,63 +1,28 @@
 // The character maker: pick a body, stretch it, paint it, and stick things on.
 
 import * as THREE from 'three';
-import * as db from './db.js?v=2';
-import { h, confirmDialog, checkIcon, arrow } from './ui.js?v=2';
-import { BODIES, BODY_ORDER, otherSide } from './bodies.js?v=2';
-import { cubeFromUv, mirrored, toCube } from './shapes.js?v=2';
-import { CATALOG, buildPart, dispose } from './parts.js?v=2';
-import { MOUTHS, buildMouth } from './mouths.js?v=2';
-import { Puppet, blankCharacter, blankPaint } from './puppet.js?v=2';
-import { Painter, PATTERNS, STAMPS, stampTexture, hexToRgb } from './paint.js?v=2';
-import { getRenderer, addLights, setView, photograph } from './studio.js?v=2';
-import { pop, unpop, splat, whoosh, tada } from './sound.js?v=2';
+import * as db from './db.js?v=3';
+import { h, confirmDialog, checkIcon, arrow } from './ui.js?v=3';
+import { BODIES, BODY_ORDER, otherSide } from './bodies.js?v=3';
+import { cubeFromUv, mirrored, toCube } from './shapes.js?v=3';
+import { CATALOG } from './parts.js?v=3';
+import { MOUTHS } from './mouths.js?v=3';
+import { pictureOf, slider, swatches, COLORS } from './controls.js?v=3';
+import { Puppet, blankCharacter, blankPaint } from './puppet.js?v=3';
+import { Painter, PATTERNS, STAMPS, stampTexture, hexToRgb } from './paint.js?v=3';
+import { getRenderer, addLights, setView, photograph } from './studio.js?v=3';
+import { pop, unpop, splat, whoosh, tada } from './sound.js?v=3';
 
 const TABS = [
   ['body', '🧍', 'Body'], ['size', '📏', 'Size'], ['color', '🎨', 'Color'], ['eye', '👀', 'Eyes'], ['mouth', '👄', 'Mouth'],
   ['nose', '👃', 'Nose'], ['shoes', '👟', 'Shoes'], ['gloves', '🧤', 'Gloves'], ['weapon', '⚔️', 'Weapons'], ['deco', '🎩', 'Decorate'],
 ];
-const COLORS = ['#e4312b', '#ff7a1a', '#ffc21a', '#8fd129', '#2fa84f', '#19b8b0', '#35b6f2', '#2a62d8', '#6a3fd0', '#b04fe0', '#ff4fa0', '#ffb3cf',
-  '#f7d0ac', '#e2a171', '#a8683c', '#6b3f22', '#ffffff', '#c3c9d1', '#6d7580', '#17181d'];
 const BRUSHES = [0.014, 0.03, 0.06, 0.115];
 const SIZES = [
   ['size', 'How big', '🐜', '🐘', 0.35, 2.4], ['tall', 'How tall', '⬇️', '⬆️', 0.6, 1.8],
   ['wide', 'How wide', '🥖', '🍞', 0.65, 1.7], ['head', 'Head', '🤏', '🎈', 0.65, 1.75],
 ];
 const copy = (d) => { const { paint, picture, ...rest } = d; void paint; void picture; return structuredClone(rest); };
-
-// ---------- pictures for the buttons ----------
-
-const pictures = new Map();
-function pictureOf(kind, style) {
-  const key = kind + '/' + style;
-  if (pictures.has(key)) return pictures.get(key);
-  let object, view = { size: 132, yaw: 0.35 }, clean;
-  if (kind === 'body') {
-    const p = new Puppet();
-    p.show({ ...blankCharacter('', ''), body: style });
-    p.still = true; p.pose();
-    object = p.object; clean = () => p.free();
-  } else if (kind === 'mouth') {
-    const m = buildMouth(style);
-    if (!MOUTHS[style].solid) m.place((x, y, lift, out = new THREE.Vector3()) => out.set(x, y, lift - x * x * 0.9), 1);
-    m.setOpen(style === 'smile' || style === 'lips' || style === 'sad' || style === 'straight' ? 0 : 0.35);
-    object = m.object; view = { size: 132, yaw: style === 'beak' ? 0.7 : 0.12, pitch: 0.05 }; clean = () => dispose(object);
-  } else {
-    object = buildPart(kind, style);
-    if (kind === 'shoes') view = { size: 132, yaw: 0.9, pitch: 0.3, margin: 0.86 };
-    if (kind === 'eye' || kind === 'nose') view = { size: 132, yaw: 0.25 };
-    if (kind === 'weapon' && CATALOG.weapon[style].hold === 'up') object.rotation.z = -0.6;
-    if (kind === 'weapon' && CATALOG.weapon[style].hold === 'aim') view = { size: 132, yaw: 1.15, pitch: 0.15 };
-    if (style === 'bow') view = { size: 132, yaw: 1.3 };
-    if (kind === 'deco' && CATALOG.deco[style].stand === 'back') view = { size: 132, yaw: style === 'tail' || style === 'spikes' ? 1.1 : 0.3, pitch: 0.1 };
-    if (kind === 'deco' && CATALOG.deco[style].stand === 'top') view = { size: 132, yaw: 0.5, pitch: 0.28 };
-    clean = () => dispose(object);
-  }
-  const url = photograph(object, view).toDataURL();
-  clean();
-  pictures.set(key, url);
-  return url;
-}
 
 // ---------- the room ----------
 
@@ -757,19 +722,7 @@ export class Maker {
   tile(kind, style, on, onclick) {
     return h('button.tile' + (on ? '.on' : ''), { 'aria-label': style, 'aria-pressed': String(!!on), onclick }, h('img', { src: pictureOf(kind, style), alt: '', draggable: false }));
   }
-  slider(label, small, big, lo, hi, value, oninput, mid = null) {
-    // Sliders move evenly in "times bigger", so the middle feels like the middle.
-    const input = h('input', { type: 'range', min: '0', max: '1000', step: '1', 'aria-label': label });
-    const to = (v) => (mid === 0 ? (v - lo) / (hi - lo) : Math.log(v / lo) / Math.log(hi / lo)), from = (u) => (mid === 0 ? lo + (hi - lo) * u : lo * Math.pow(hi / lo, u));
-    input.value = String(Math.round(to(value) * 1000));
-    input.addEventListener('input', () => { let v = from(input.value / 1000); const home = mid ?? 1; if (Math.abs(to(v) - to(home)) < 0.022) v = home; oninput(v); });
-    return h('label.slide', {}, h('span.slide-name', {}, label), h('span.slide-row', {}, h('span', {}, small), input, h('span', {}, big)));
-  }
-  swatches(current, pick, extra = []) {
-    return h('div.swatches', {}, [...extra, ...COLORS].map((c) => h('button.swatch' + (c === current ? '.on' : ''), {
-      style: { background: c === 'rainbow' ? 'conic-gradient(#f33,#fa0,#fe3,#3c4,#3bf,#63f,#f4a,#f33)' : c }, 'aria-label': c === 'rainbow' ? 'Rainbow' : `Color ${c}`, onclick: () => { pop(); pick(c); this.showPanel(); } })),
-    h('label.swatch.mix', { title: 'Mix your own color' }, '＋', h('input', { type: 'color', value: /^#/.test(current || '') ? current : '#ff8800', 'aria-label': 'Mix your own color', oninput: (e) => pick(e.target.value), onchange: () => this.showPanel() })));
-  }
+  swatches(current, pick, extra = []) { return swatches(current, (c) => { pick(c); }, () => this.showPanel(), extra); }
 
   bodyPanel() {
     return [h('h2', {}, 'Pick a body'), h('div.tiles.big', {}, BODY_ORDER.map((b) => {
@@ -781,7 +734,7 @@ export class Maker {
 
   sizePanel() {
     return [h('h2', {}, 'Change the size'), ...SIZES.filter(([k]) => k !== 'head' || !BODIES[this.data.body].headless).map(([key, label, small, big, lo, hi]) =>
-      this.slider(label, small, big, lo, hi, this.data.shape[key], (v) => this.change((d) => { d.shape[key] = v; }, 'size' + key))),
+      slider(label, small, big, lo, hi, this.data.shape[key], (v) => this.change((d) => { d.shape[key] = v; }, 'size' + key))),
     h('button.btn.btn-soft', { onclick: () => { this.change((d) => { d.shape = { size: 1, tall: 1, wide: 1, head: 1 }; }); whoosh(); this.showPanel(); } }, 'Back to normal')];
   }
 
@@ -814,8 +767,8 @@ export class Maker {
       // The choices scroll, and the buttons for changing the picked one always stay in sight.
       h('div.tile-scroll', {}, h('div.tiles', {}, styles.map((s) => this.tile(kind, s, kind !== 'deco' && target?.style === s, () => this.tapStyle(kind, s))))),
       target && h('div.adjust', {},
-        movable && this.slider('Size', '🐜', '🐘', 0.35, 2.8, target.size, (v) => this.change(() => { target.size = v; }, 'isize' + target.id)),
-        movable && this.slider('Turn', '↪️', '↩️', -Math.PI, Math.PI, target.turn || 0, (v) => this.change(() => { target.turn = v; }, 'iturn' + target.id), 0),
+        movable && slider('Size', '🐜', '🐘', 0.35, 2.8, target.size, (v) => this.change(() => { target.size = v; }, 'isize' + target.id)),
+        movable && slider('Turn', '↪️', '↩️', -Math.PI, Math.PI, target.turn || 0, (v) => this.change(() => { target.turn = v; }, 'iturn' + target.id), 0),
         colors && this.swatches(target.color, (c) => this.change(() => { target.color = c; }, 'icolor' + (target.id || kind))),
         h('div.tools.few', {},
           tool('🎨', 'Color', () => { this.pickColor = !this.pickColor; pop(); this.showPanel(); }, colors),

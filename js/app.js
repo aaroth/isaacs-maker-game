@@ -2,15 +2,19 @@
 //   #/                    the front page
 //   #/movies              the shelf of movies
 //   #/movie/<id>/cast     making the characters
-//   #/movie/<id>/stage    the stage (after the check mark)
+//   #/movie/<id>/stage    the cast takes a bow (after the check mark)
+//   #/movie/<id>/scenes   making the scenes
+//   #/movie/<id>/show     watching the movie
 
-import * as db from './db.js?v=2';
-import { h } from './ui.js?v=2';
-import { isLocked, lockScreen } from './lock.js?v=2';
-import { homeScreen, shelfScreen } from './home.js?v=2';
-import { Maker } from './maker.js?v=2';
-import { Lineup } from './lineup.js?v=2';
-import { setView, frame } from './studio.js?v=2';
+import * as db from './db.js?v=3';
+import { h } from './ui.js?v=3';
+import { isLocked, lockScreen } from './lock.js?v=3';
+import { homeScreen, shelfScreen } from './home.js?v=3';
+import { Maker } from './maker.js?v=3';
+import { Lineup } from './lineup.js?v=3';
+import { SceneMaker } from './scenes.js?v=3';
+import { Show } from './show.js?v=3';
+import { setView, frame } from './studio.js?v=3';
 
 const app = document.getElementById('app');
 let current = null, turn = 0;
@@ -32,15 +36,17 @@ async function route() {
   if (place === 'movie' && id) {
     const movie = await db.getMovie(id);
     if (!movie) { go('#/movies'); return; }
-    const cast = await db.getCast(id);
+    const [cast, scenes, photos] = await Promise.all([db.getCast(id), db.getScenes(id), db.getPhotos(id)]);
     if (mine !== turn) return;
-    const screen = part === 'stage' && cast.length
-      ? new Lineup(movie, cast, { onBack: () => go(`#/movie/${id}/cast`), onHome: () => go('#/movies') })
-      : new Maker(movie, cast, { onDone: () => go(`#/movie/${id}/stage`), onBack: () => go('#/movies') });
+    const to = (where) => () => go(`#/movie/${id}/${where}`), onHome = () => go('#/movies');
     show(h('div.loading', {}, 'Getting ready…'), true);
     // Let "Getting ready" show before the 3D work starts.
     await new Promise((r) => setTimeout(r, 30));
-    if (mine !== turn) { screen.close(); return; }
+    if (mine !== turn) return;
+    const screen = part === 'stage' && cast.length ? new Lineup(movie, cast, { onBack: to('cast'), onNext: to('scenes') })
+      : part === 'scenes' && cast.length ? new SceneMaker(movie, cast, scenes, photos, { onCast: to('cast'), onHome, onDone: to('show') })
+        : part === 'show' && scenes.length ? new Show(movie, cast, scenes, photos, { onBack: to('scenes'), onHome })
+          : new Maker(movie, cast, { onDone: to(scenes.length ? 'scenes' : 'stage'), onBack: onHome });
     current = screen;
     app.replaceChildren(screen.element);
     await screen.start();
