@@ -1,18 +1,18 @@
 // More places to film in: a museum, a house and a library, each from the outside
-// and from the inside. They are made the same way as the places in sets.js.
+// and from the inside. (The jail is in jails.js.) They are made the same way as the places in sets.js.
 
 import * as THREE from 'three';
-import { dice, ball, box, rod, cone, ring, spun, tube, flat, arch, lumpy, Pile, texture, speckle, ground, sky, clouds, many, shining, glow, group, at, rug, flag, flame, stonework, planks, room, picture } from './build.js?v=6';
+import { dice, ball, box, rod, cone, ring, spun, tube, flat, arch, lumpy, Pile, texture, speckle, ground, sky, clouds, many, shining, glow, group, at, rug, flag, flame, stonework, planks, room, picture } from './build.js?v=7';
 
 const { PI, sin, cos, abs, max, min, atan2 } = Math;
-const matte = (map, more) => new THREE.MeshStandardMaterial({ map, roughness: 0.95, ...more });
-const oval = (x, cx, cy, rx, ry = rx, turn = 0) => { x.beginPath(); x.ellipse(cx, cy, rx, ry, turn, 0, 7); x.fill(); };
-const shape = (x, color, ...pts) => { x.fillStyle = color; x.beginPath(); for (const p of pts) x.lineTo(...p); x.fill(); };
-const words = (x, text, cx, cy, size, color, weight = 700) => { x.fillStyle = color; x.font = `${weight} ${size}px Fredoka, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, cx, cy); };
+export const matte = (map, more) => new THREE.MeshStandardMaterial({ map, roughness: 0.95, ...more });
+export const oval = (x, cx, cy, rx, ry = rx, turn = 0) => { x.beginPath(); x.ellipse(cx, cy, rx, ry, turn, 0, 7); x.fill(); };
+export const shape = (x, color, ...pts) => { x.fillStyle = color; x.beginPath(); for (const p of pts) x.lineTo(...p); x.fill(); };
+export const words = (x, text, cx, cy, size, color, weight = 700) => { x.fillStyle = color; x.font = `${weight} ${size}px Fredoka, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, cx, cy); };
 
 /** A straight stick from one point to another. */
 const Y = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
-function stick(pile, a, b, r, color, end = r, s = 9) {
+export function stick(pile, a, b, r, color, end = r, s = 9) {
   const from = new THREE.Vector3(...a), way = new THREE.Vector3(...b).sub(from), long = way.length();
   const turn = new THREE.Quaternion().setFromUnitVectors(Y, way.clone().normalize());
   return pile.put(rod(end, r, long, s), color, new THREE.Matrix4().compose(from.addScaledVector(way, 0.5), turn, ONE));
@@ -26,13 +26,13 @@ const lawn = (rnd) => ground(texture(512, 512, (x, w, h) => { x.fillStyle = '#5f
 const finer = (pts, step = 0.03) => pts.flatMap((p, i) => { if (!i) return [p]; const q = pts[i - 1], n = Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / step); return Array.from({ length: n }, (_, k) => [q[0] + (p[0] - q[0]) * (k + 1) / n, q[1] + (p[1] - q[1]) * (k + 1) / n]); });
 
 /** Square slabs with a gap in between. */
-const slabs = (color, others, gap, rnd, n = 4) => (x, w, h) => {
+export const slabs = (color, others, gap, rnd, n = 4) => (x, w, h) => {
   const s = w / n;
   x.fillStyle = gap; x.fillRect(0, 0, w, h);
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { x.fillStyle = rnd() < 0.5 ? color : rnd.pick(others); x.beginPath(); x.roundRect(i * s + 2, j * s + 2, s - 4, s - 4, 5); x.fill(); }
 };
 
-function tree(pile, x, z, s, rnd, colors = ['#3f9142', '#4aa045'], wood = '#7a4d28') {
+export function tree(pile, x, z, s, rnd, colors = ['#3f9142', '#4aa045'], wood = '#7a4d28') {
   pile.add(rod(0.15, 0.25, 1.9, 9), wood, [x, 0.9 * s, z], [0, 0, 0], s);
   for (const [dx, y, dz, r] of [[0, 2.6, 0, 1.05], [0.65, 2.15, 0.25, 0.75], [-0.66, 2.2, 0.1, 0.78], [0.1, 3.25, -0.1, 0.74], [0, 2.1, 0.55, 0.6]]) pile.add(lumpy(ball(1, 14), 0.06, dx * 9 + x), rnd.pick(colors), [x + dx * s, y * s, z + dz * s], [0, 0, 0], r * s, { fade: 0.32 });
 }
@@ -490,7 +490,7 @@ export function houseInside() {
 const COVERS = ['#e4483b', '#2a7fe0', '#ffc93c', '#2fa84f', '#8b5fe0', '#ff8a2a', '#2f8f8a', '#c2347a', '#f5f1e6', '#7a4a2a'];
 
 /** A closed book lying down. y is its bottom. */
-function lying(pile, x, y, z, w, h, d, color, turn = 0) {
+export function lying(pile, x, y, z, w, h, d, color, turn = 0) {
   const c = cos(turn), s = sin(turn), put = (geo, col, dx, dy, dz) => pile.add(geo, col, [x + dx * c + dz * s, y + dy, z - dx * s + dz * c], [0, turn, 0]);
   put(box(w, h * 0.14, d), color, 0, h * 0.07, 0); put(box(w, h * 0.14, d), color, 0, h * 0.93, 0); put(box(w * 0.06, h, d), color, -w * 0.47, h / 2, 0); put(box(w * 0.92, h * 0.74, d * 0.94), '#fff8e4', 0.0, h / 2, 0);
 }

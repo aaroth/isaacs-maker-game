@@ -3,22 +3,22 @@
 // get things to do: paths to walk, jumps, fights...
 
 import * as THREE from 'three';
-import * as db from './db.js?v=6';
-import { h, confirmDialog, openDialog, toast, checkIcon, arrow } from './ui.js?v=6';
-import { Stage, HOME } from './stage.js?v=6';
-import { Player } from './player.js?v=6';
-import { Voices, recordVoice } from './voice.js?v=6';
-import { STYLES, WordsArt, loadFaces, openingWords, endingWords, plainWords, creditsLength } from './words.js?v=6';
-import { Timeline } from './timeline.js?v=6';
-import { MOVES, SHOTS, VOICES, poseAt, insert, settle, smooth, pathLength, lengthOf, endOf, canFight } from './acting.js?v=6';
-import { SETS } from './sets.js?v=6';
-import { WEAPONS } from './parts.js?v=6';
-import { THINGS, ON_WALL } from './things.js?v=6';
-import { STICKER_GROUPS, STICKER_NAMES, isEmoji, stickerSrc } from './stickers.js?v=6';
-import { pictureOf, slider, swatches } from './controls.js?v=6';
-import { getRenderer, setView, snapshot, fit } from './studio.js?v=6';
-import { takePhoto, pickPhoto } from './camera.js?v=6';
-import { pop, unpop, splat, whoosh, tada, nope, TUNES, startTune } from './sound.js?v=6';
+import * as db from './db.js?v=7';
+import { h, confirmDialog, openDialog, toast, checkIcon, arrow } from './ui.js?v=7';
+import { Stage, HOME } from './stage.js?v=7';
+import { Player } from './player.js?v=7';
+import { Voices, recordVoice } from './voice.js?v=7';
+import { STYLES, WordsArt, loadFaces, openingWords, endingWords, plainWords, creditsLength } from './words.js?v=7';
+import { Timeline } from './timeline.js?v=7';
+import { MOVES, SHOTS, VOICES, poseAt, insert, settle, smooth, pathLength, lengthOf, endOf, canFight } from './acting.js?v=7';
+import { SETS } from './sets.js?v=7';
+import { WEAPONS } from './parts.js?v=7';
+import { THINGS, ON_WALL } from './things.js?v=7';
+import { STICKER_GROUPS, STICKER_NAMES, isEmoji, stickerSrc } from './stickers.js?v=7';
+import { pictureOf, slider, swatches } from './controls.js?v=7';
+import { getRenderer, setView, snapshot, fit } from './studio.js?v=7';
+import { takePhoto, pickPhoto } from './camera.js?v=7';
+import { pop, unpop, splat, whoosh, tada, nope, TUNES, startTune } from './sound.js?v=7';
 
 const { min, max, hypot, PI } = Math;
 const TABS = [['place', '🏞️', 'Place'], ['char', '🧍', 'People'], ['weapon', '⚔️', 'Weapons'], ['thing', '🌳', 'Things'], ['sticker', '⭐', 'Stickers'], ['words', '🔤', 'Words'], ['act', '🎬', 'Action']];

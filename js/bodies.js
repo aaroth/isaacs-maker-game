@@ -7,7 +7,7 @@
 // Joints with the same name do the same job on every body ("handL" is a front
 // paw on an animal), which is why gloves, paint and walking work on all of them.
 
-import { outline, pill, spin, ball, roundBox, foot } from './shapes.js?v=6';
+import { outline, pill, spin, ball, roundBox, foot } from './shapes.js?v=7';
 
 const mix = (a, b, t) => a + (b - a) * t;
 

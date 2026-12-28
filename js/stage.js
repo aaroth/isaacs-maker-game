@@ -15,13 +15,13 @@
 // scene was made longer than what happens in it.
 
 import * as THREE from 'three';
-import { Puppet, paintTexture } from './puppet.js?v=6';
-import { buildPart, dispose, WEAPONS } from './parts.js?v=6';
-import { buildWall, buildSticker } from './things.js?v=6';
-import { buildSet } from './sets.js?v=6';
-import { clearAway } from './build.js?v=6';
-import { poseAt, mixAngle, SHOTS, ROUND } from './acting.js?v=6';
-import { getRenderer, studioLight } from './studio.js?v=6';
+import { Puppet, paintTexture } from './puppet.js?v=7';
+import { buildPart, dispose, WEAPONS } from './parts.js?v=7';
+import { buildWall, buildSticker } from './things.js?v=7';
+import { buildSet } from './sets.js?v=7';
+import { clearAway } from './build.js?v=7';
+import { poseAt, mixAngle, SHOTS, ROUND } from './acting.js?v=7';
+import { getRenderer, studioLight } from './studio.js?v=7';
 
 const { min, max, sin, cos, PI, hypot, atan2 } = Math;
 export const HOME = { yaw: 0, pitch: 0.09, far: 8.6, x: 0, y: 1.45, z: -0.6 };

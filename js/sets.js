@@ -8,8 +8,9 @@
 //   turn = how far round the camera may go, far = how far away.
 
 import * as THREE from 'three';
-import { museum, museumInside, house, houseInside, library, libraryInside } from './buildings.js?v=6';
-import { dice, ball, box, rod, cone, ring, spun, tube, flat, lumpy, Pile, canvas, texture, speckle, ground, sky, clouds, clock, sway, many, shining, glow, group, at, rug, flag, flame, stonework, planks, room, picture, arch } from './build.js?v=6';
+import { museum, museumInside, house, houseInside, library, libraryInside } from './buildings.js?v=7';
+import { jail, jailInside } from './jails.js?v=7';
+import { dice, ball, box, rod, cone, ring, spun, tube, flat, lumpy, Pile, canvas, texture, speckle, ground, sky, clouds, clock, sway, many, shining, glow, group, at, rug, flag, flame, stonework, planks, room, picture, arch } from './build.js?v=7';
 
 const { PI, sin, cos, abs, max, min } = Math;
 
@@ -495,6 +496,7 @@ export const SETS = {
   city: { label: 'City', build: city }, underwater: { label: 'Under the sea', build: underwater }, bedroom: { label: 'Bedroom', build: bedroom },
   museum: { label: 'Museum', build: museum }, museumInside: { label: 'In the museum', build: museumInside }, house: { label: 'House', build: house }, houseInside: { label: 'In the house', build: houseInside },
   library: { label: 'Library', build: library }, libraryInside: { label: 'In the library', build: libraryInside },
+  jail: { label: 'Jail', build: jail }, jailInside: { label: 'In the jail', build: jailInside },
 };
 
 /** Builds a place. Call tick(t) on it for every picture. */

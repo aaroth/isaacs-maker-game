@@ -5,9 +5,9 @@
 // from and long (seconds) skip the quiet at both ends, levels says how loud it is
 // (0 to 255, 30 for each second), so mouths can move with it.
 
-import { h, openDialog, toast } from './ui.js?v=6';
-import { VOICES, endOf } from './acting.js?v=6';
-import { machine, tick } from './sound.js?v=6';
+import { h, openDialog, toast } from './ui.js?v=7';
+import { VOICES, endOf } from './acting.js?v=7';
+import { machine, tick } from './sound.js?v=7';
 
 const LONGEST = 30, STEP = 1 / 30;
 const { min, max, round, floor } = Math;

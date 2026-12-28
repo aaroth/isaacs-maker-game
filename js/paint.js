@@ -6,8 +6,8 @@
 // squares meet. Pictures are only made for parts that get painted.
 
 import * as THREE from 'three';
-import { paintSize } from './shapes.js?v=6';
-import { blankPaint } from './puppet.js?v=6';
+import { paintSize } from './shapes.js?v=7';
+import { blankPaint } from './puppet.js?v=7';
 
 export const hexToRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return new THREE.Vector3((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); };
 
