@@ -1,0 +1,290 @@
+// Everything that can be stuck on a character: eyes, noses, shoes, gloves,
+// weapons and decorations. (Mouths are in mouths.js, because they move.)
+//
+// Each one is built from simple shapes in code. build(k) returns a group; k.main
+// is the material Isaac can recolour, and k.mat() makes the others.
+//   eyes, noses:  z points out of the face, y up. An eye is about 0.1 across the middle.
+//   decorations:  'face' ones like eyes; 'top' ones stand up along y, facing z.
+//   weapons:      held at the origin, pointing up y; 'aim' ones point along z.
+//   shoes:        z is the toe, the sole is at y = 0, for a foot about 0.25 wide and 0.4 long.
+//   gloves:       around the hand at the origin, the wrist is up at y = 0.1.
+
+import * as THREE from 'three';
+
+const { PI } = Math;
+const V2 = (x, y) => new THREE.Vector2(x, y);
+
+function materialKit(color) {
+  const made = {};
+  const mat = (c, o = {}) => {
+    const key = c + JSON.stringify(o);
+    return made[key] ||= new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, ...o });
+  };
+  const main = new THREE.MeshStandardMaterial({ color, roughness: 0.45 });
+  const shadeOf = (amount) => {
+    const c = new THREE.Color(color).lerp(new THREE.Color(amount < 0 ? '#000' : '#fff'), Math.abs(amount));
+    return '#' + c.getHexString();
+  };
+  return {
+    color, main, mat, shadeOf,
+    metal: mat('#e9eff4', { metalness: 0.45, roughness: 0.25 }),
+    steel: mat('#8d98a4', { metalness: 0.45, roughness: 0.35 }),
+    gold: mat('#ffc53a', { metalness: 0.4, roughness: 0.28 }),
+    wood: mat('#8a5a2c', { roughness: 0.75 }),
+    leather: mat('#5b3820', { roughness: 0.7 }),
+    black: mat('#15161a', { roughness: 0.25 }),
+    white: mat('#ffffff', { roughness: 0.22 }),
+    glow: (c, power = 1.6) => mat(c, { emissive: c, emissiveIntensity: power, roughness: 0.3 }),
+  };
+}
+
+// ---------- shape helpers ----------
+
+const g = (...kids) => { const x = new THREE.Group(); x.add(...kids.filter(Boolean)); return x; };
+function mesh(geo, mat, pos, rot, scale) {
+  const m = new THREE.Mesh(geo, mat);
+  if (pos) m.position.set(...pos);
+  if (rot) m.rotation.set(...rot);
+  if (scale) typeof scale === 'number' ? m.scale.setScalar(scale) : m.scale.set(...scale);
+  m.castShadow = true;
+  return m;
+}
+const ballG = (r, s = 24) => new THREE.SphereGeometry(r, s, Math.round(s * 0.7));
+const domeG = (r, part = 0.5, s = 28) => new THREE.SphereGeometry(r, s, 14, 0, PI * 2, 0, PI * part);
+const rod = (r0, r1, h, s = 20) => new THREE.CylinderGeometry(r0, r1, h, s);
+const spike = (r, h, s = 18) => new THREE.ConeGeometry(r, h, s);
+const ring = (r, t, arc = PI * 2, s = 32) => new THREE.TorusGeometry(r, t, 10, s, arc);
+const spun = (pts, s = 32) => new THREE.LatheGeometry(pts.map(([x, y]) => V2(x, y)), s);
+function flat(points, depth, bevel = 0.01, curved = false) {
+  const shape = new THREE.Shape();
+  if (curved) { shape.moveTo(...points[0]); shape.splineThru(points.slice(1).map(([x, y]) => V2(x, y))); shape.closePath(); } else shape.setFromPoints(points.map(([x, y]) => V2(x, y)));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 10 });
+  geo.translate(0, 0, -depth / 2);
+  return geo;
+}
+function boxG(x, y, z, r = 0.015) {
+  const w = x / 2 - r, h = y / 2 - r;
+  return flat([[-w, -h], [w, -h], [w, h], [-w, h]], Math.max(0.001, z - 2 * r), r);
+}
+const starPoints = (n, r0, r1, turn = PI / 2) => Array.from({ length: n * 2 }, (_, i) => {
+  const a = turn + i * PI / n, r = i % 2 ? r1 : r0;
+  return [Math.cos(a) * r, Math.sin(a) * r];
+});
+const tube = (pts, r, seg = 24) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, r, 10);
+
+// ---------- eyes ----------
+
+const eyeball = (k, r = 0.1) => mesh(ballG(r), k.white, null, null, [1, 1, 0.55]);
+// A round patch lying on the front of the eyeball, r across, a little above it.
+const patch = (mat, r, above, tilt = [0, 0]) => {
+  const geo = new THREE.SphereGeometry(0.1 * above, 28, 10, 0, PI * 2, 0, Math.asin(r / 0.1));
+  geo.rotateX(PI / 2 + tilt[0]);
+  geo.rotateY(tilt[1]);
+  return mesh(geo, mat, null, null, [1, 1, 0.55]);
+};
+const glint = (k, x, y, r) => mesh(ballG(r, 10), k.white, [x, y, 0.55 * Math.sqrt(0.0108 - x * x - y * y)], null, [1, 1, 0.5]);
+const iris = (k, r = 0.055) => g(patch(k.main, r, 1.02), patch(k.black, r * 0.62, 1.045), glint(k, -r * 0.34, r * 0.4, r * 0.24));
+const lid = (k, r = 0.108, tilt = 0) => mesh(domeG(r), k.main, [0, 0, 0], [0, 0, tilt], [1, 1, 0.62]);
+
+export const EYES = {
+  round: { color: '#2f7fd6', build: (k) => g(eyeball(k), iris(k)) },
+  googly: { color: '#1d1d22', build: (k) => g(
+    mesh(rod(0.105, 0.105, 0.035, 32), k.main, [0, 0, 0.012], [PI / 2, 0, 0]),
+    mesh(rod(0.096, 0.096, 0.036, 32), k.white, [0, 0, 0.016], [PI / 2, 0, 0]),
+    mesh(rod(0.055, 0.055, 0.012, 28), k.black, [0.016, -0.026, 0.038], [PI / 2, 0, 0])) },
+  cute: { color: '#1b1b20', build: (k) => g(
+    mesh(ballG(0.085), k.main, null, null, [0.85, 1.12, 0.45]),
+    mesh(ballG(0.027, 14), k.white, [-0.024, 0.044, 0.032], null, [1, 1, 0.4]),
+    mesh(ballG(0.013, 10), k.white, [0.026, -0.036, 0.034], null, [1, 1, 0.4])) },
+  angry: { color: 'skin', build: (k) => g(eyeball(k), pupil(k), lid(k, 0.11, 0.42)) },
+  sleepy: { color: 'skin', build: (k) => g(eyeball(k), pupil(k), lid(k, 0.11, 0)) },
+  cat: { color: '#f5c21b', build: (k) => g(
+    mesh(ballG(0.1), k.main, null, null, [1, 0.92, 0.55]),
+    mesh(ballG(0.075), k.black, [0, 0, 0.033], null, [0.26, 1, 0.45]),
+    mesh(ballG(0.013, 10), k.white, [-0.028, 0.04, 0.05])) },
+  alien: { color: '#101318', build: (k) => { k.main.roughness = 0.08; return g(
+    mesh(ballG(0.12), k.main, null, [0, 0, 0.5], [1.1, 0.68, 0.45]),
+    mesh(ballG(0.02, 10), k.white, [-0.03, 0.03, 0.045], null, [1.4, 0.8, 0.4])); } },
+  robot: { color: '#33e0ff', build: (k) => { k.main.emissive.set(k.color); k.main.emissiveIntensity = 1.4; return g(
+    mesh(boxG(0.2, 0.18, 0.05, 0.02), k.black, [0, 0, 0.005]),
+    mesh(boxG(0.13, 0.11, 0.03, 0.014), k.main, [0, 0, 0.028])); } },
+  fire: { color: '#ff3b1f', build: (k) => { k.main.emissive.set(k.color); k.main.emissiveIntensity = 1.5; return g(
+    mesh(ballG(0.1), k.black, null, [0, 0, -0.35], [1.1, 0.75, 0.45]),
+    mesh(ballG(0.07), k.main, [0, 0, 0.02], [0, 0, -0.35], [1.05, 0.6, 0.5])); } },
+  lashes: { color: '#7b4bd1', build: (k) => g(eyeball(k), iris(k, 0.06),
+    ...[-0.75, -0.3, 0.15, 0.6].map((a) => mesh(rod(0.004, 0.011, 0.062, 8), k.black, [Math.sin(a) * 0.122, Math.cos(a) * 0.118, 0.018], [0.35, 0, -a]))) },
+  star: { color: '#ffc21a', build: (k) => g(
+    mesh(flat(starPoints(5, 0.125, 0.06), 0.02, 0.012), k.main, [0, 0, 0.014]),
+    mesh(ballG(0.034), k.black, [0, 0, 0.034], null, [1, 1, 0.4])) },
+  x: { color: '#1b1b20', build: (k) => g(...[PI / 4, -PI / 4].map((a) => mesh(new THREE.CapsuleGeometry(0.021, 0.15, 6, 12), k.main, [0, 0, 0.015], [0, 0, a]))) },
+};
+function pupil(k) {
+  return g(patch(k.black, 0.042, 1.025, [0.2, 0]), glint(k, -0.014, -0.004, 0.011));
+}
+
+// ---------- noses ----------
+
+export const NOSES = {
+  button: { color: 'skin', build: (k) => g(mesh(ballG(0.05), k.main, [0, 0, 0.02])) },
+  clown: { color: '#ec2d2d', build: (k) => { k.main.roughness = 0.15; return g(mesh(ballG(0.085), k.main, [0, 0, 0.055])); } },
+  person: { color: 'skin', build: (k) => g(
+    mesh(ballG(0.05), k.main, [0, 0.012, 0.012], [-0.35, 0, 0], [0.62, 1.35, 0.8]),
+    mesh(ballG(0.045), k.main, [0, -0.034, 0.034]),
+    mesh(ballG(0.026), k.main, [0.036, -0.04, 0.018]), mesh(ballG(0.026), k.main, [-0.036, -0.04, 0.018])) },
+  pig: { color: '#ff9dba', build: (k) => g(
+    mesh(rod(0.082, 0.092, 0.07, 32), k.main, [0, 0, 0.035], [PI / 2, 0, 0], [1.12, 1, 0.88]),
+    ...[-1, 1].map((s) => mesh(ballG(0.02, 14), k.mat(k.shadeOf(-0.55)), [s * 0.034, 0, 0.069], null, [0.8, 1.35, 0.3]))) },
+  dog: { color: '#1d1a1c', build: (k) => { k.main.roughness = 0.12; return g(
+    mesh(ballG(0.06), k.main, [0, 0, 0.024], null, [1.2, 0.85, 0.75]), mesh(ballG(0.012, 10), k.white, [-0.022, 0.026, 0.062], null, [1.5, 0.8, 0.5])); } },
+  long: { color: '#e0a15f', build: (k) => g(mesh(rod(0.022, 0.05, 0.34, 20), k.main, [0, 0.03, 0.17], [PI / 2 - 0.16, 0, 0]), mesh(ballG(0.023), k.main, [0, 0.057, 0.338])) },
+  carrot: { color: '#ff8a1f', build: (k) => g(mesh(spike(0.05, 0.27), k.main, [0, 0, 0.135], [PI / 2, 0, 0]),
+    ...[0.06, 0.11, 0.17].map((z, i) => mesh(ring(0.0395 - z * 0.14, 0.003, PI * 1.1, 14), k.mat(k.shadeOf(-0.25)), [0, 0, z], [0, 0, i * 1.7]))) },
+  witch: { color: '#7fae3c', build: (k) => g(mesh(tube([[0, 0.05, 0], [0, 0.05, 0.08], [0, 0.0, 0.15], [0, -0.06, 0.155]], 0.036), k.main), mesh(ballG(0.0365), k.main, [0, -0.06, 0.155]),
+    mesh(ballG(0.016, 12), k.mat(k.shadeOf(-0.35)), [0.03, 0.055, 0.1])) },
+  bolt: { color: '#e0a02c', build: (k) => { k.main.metalness = 0.42; k.main.roughness = 0.3; return g(
+    mesh(rod(0.062, 0.062, 0.035, 6), k.main, [0, 0, 0.018], [PI / 2, 0, 0]), mesh(boxG(0.075, 0.014, 0.02, 0.003), k.black, [0, 0, 0.034], [0, 0, 0.6])); } },
+  triangle: { color: '#3a2a26', build: (k) => g(mesh(flat([[-0.05, 0.03], [0, -0.042], [0.05, 0.03]], 0.02, 0.013), k.main, [0, 0, 0.015])) },
+};
+
+// ---------- shoes ----------
+
+const sole = (k, mat, x = 0.135, z = 0.215, h = 0.045) => mesh(rod(1, 1, 1, 36), mat, [0, h / 2, 0.02], null, [x, h, z]);
+const upper = (mat, top = 0.13) => g(
+  mesh(ballG(1, 28), mat, [0, 0.055, 0.03], null, [0.128, 0.105, 0.2]),
+  mesh(rod(0.094, 0.115, top, 28), mat, [0, 0.09 + top / 2, -0.05]));
+
+export const SHOES = {
+  sneakers: { color: '#e5392f', build: (k) => g(sole(k, k.white), upper(k.main, 0.08),
+    mesh(ballG(1, 24), k.white, [0, 0.04, 0.142], null, [0.119, 0.078, 0.105]),
+    ...[0.03, 0.065, 0.1].map((z, i) => mesh(new THREE.CapsuleGeometry(0.009, 0.075, 4, 8), k.white, [0, 0.168 - i * 0.014, z - 0.015], [0, 0, PI / 2]))) },
+  boots: { color: '#6a3f1f', build: (k) => g(sole(k, k.mat(k.shadeOf(-0.6)), 0.14, 0.22, 0.05), upper(k.main, 0.2),
+    mesh(ring(0.1, 0.02), k.mat(k.shadeOf(-0.35)), [0, 0.29, -0.05], [PI / 2, 0, 0]),
+    mesh(ring(0.107, 0.011), k.leather, [0, 0.15, -0.05], [PI / 2, 0, 0]), mesh(boxG(0.045, 0.04, 0.02, 0.006), k.gold, [0, 0.15, 0.062])) },
+  rockets: { color: '#d8dee6', build: (k) => { k.main.metalness = 0.42; k.main.roughness = 0.3; return g(sole(k, k.steel), upper(k.main, 0.17),
+    mesh(ring(0.1, 0.018), k.mat('#e5392f'), [0, 0.26, -0.05], [PI / 2, 0, 0]),
+    ...[-1, 1].map((s) => g(mesh(rod(0.035, 0.035, 0.12, 18), k.mat('#e5392f'), [s * 0.135, 0.12, -0.06]), mesh(spike(0.035, 0.05), k.steel, [s * 0.135, 0.205, -0.06]),
+      mesh(spike(0.03, 0.09), k.glow('#ff9a1f', 1.8), [s * 0.135, 0.015, -0.06], [PI, 0, 0])))); } },
+  skates: { color: '#2aa7e0', build: (k) => g(mesh(boxG(0.13, 0.03, 0.34, 0.01), k.steel, [0, 0.065, 0.02]), g2([0, 0.05, 0], sole(k, k.white), upper(k.main, 0.13)),
+    ...[-1, 1].flatMap((s) => [-0.09, 0.13].map((z) => mesh(rod(0.042, 0.042, 0.04, 20), k.mat('#ffcf33'), [s * 0.075, 0.042, z], [0, 0, PI / 2])))) },
+  clown: { color: '#ff4fa0', build: (k) => g(sole(k, k.white, 0.165, 0.28, 0.04), mesh(ballG(1, 28), k.main, [0, 0.07, 0.17], null, [0.17, 0.12, 0.17]), upper(k.main, 0.07),
+    mesh(ballG(0.04), k.mat('#ffd23a'), [0, 0.205, 0.17])) },
+  bunny: { color: '#f7b6cf', build: (k) => { k.main.roughness = 0.95; return g(sole(k, k.white, 0.145, 0.22, 0.04), mesh(ballG(1, 28), k.main, [0, 0.07, 0.03], null, [0.15, 0.12, 0.215]),
+    ...[-1, 1].flatMap((s) => [mesh(ballG(1, 16), k.main, [s * 0.05, 0.22, 0.09], [-0.35, 0, -s * 0.2], [0.03, 0.095, 0.02]), mesh(ballG(0.014, 10), k.black, [s * 0.045, 0.125, 0.205])]),
+    mesh(ballG(0.017, 10), k.mat('#ff6f9c'), [0, 0.095, 0.243])); } },
+};
+function g2(pos, ...kids) { const x = g(...kids); x.position.set(...pos); return x; }
+
+// ---------- gloves ----------
+
+const cuff = (mat, r = 0.095, h = 0.07) => mesh(rod(r * 1.12, r, h, 28), mat, [0, 0.11, 0]);
+export const GLOVES = {
+  mittens: { color: '#e5392f', build: (k) => { k.main.roughness = 0.9; return g(mesh(ballG(1), k.main, [0, -0.015, 0], null, [0.12, 0.14, 0.115]),
+    mesh(new THREE.CapsuleGeometry(0.038, 0.05, 6, 14), k.main, [0, 0.0, 0.115], [0.75, 0, 0]), mesh(ring(0.088, 0.032), k.white, [0, 0.1, 0], [PI / 2, 0, 0])); } },
+  boxing: { color: '#d92525', build: (k) => { k.main.roughness = 0.2; return g(mesh(ballG(1), k.main, [0, -0.045, 0.01], null, [0.165, 0.165, 0.16]),
+    mesh(new THREE.CapsuleGeometry(0.05, 0.07, 6, 16), k.main, [0, 0.0, 0.14], [0.35, 0, 0]), cuff(k.white, 0.1, 0.09)); } },
+  cartoon: { color: '#ffffff', build: (k) => g(mesh(ballG(1), k.main, null, null, [0.115, 0.12, 0.11]),
+    ...[-0.062, 0, 0.062].map((z) => mesh(new THREE.CapsuleGeometry(0.036, 0.055, 6, 14), k.main, [0, -0.115, z], [-z * 5, 0, 0])),
+    mesh(new THREE.CapsuleGeometry(0.036, 0.045, 6, 14), k.main, [0, -0.015, 0.12], [0.85, 0, 0]), mesh(ring(0.082, 0.028), k.main, [0, 0.105, 0], [PI / 2, 0, 0])) },
+  claws: { color: '#4b4f5c', build: (k) => g(mesh(ballG(1), k.main, null, null, [0.125, 0.125, 0.12]), cuff(k.main),
+    ...[-0.07, 0, 0.07].map((z) => mesh(spike(0.024, 0.17, 12), k.white, [0, -0.17, z], [PI - z * 4, 0, 0]))) },
+  robot: { color: '#cfd6dd', build: (k) => { k.main.metalness = 0.42; k.main.roughness = 0.3; return g(mesh(boxG(0.2, 0.17, 0.2, 0.03), k.main, [0, 0.01, 0]),
+    ...[-1, 1].map((s) => mesh(ring(0.075, 0.026, PI * 0.8, 20), k.steel, [0, -0.13, 0], [0, PI / 2, s > 0 ? -0.45 : PI - 0.35 + 0.8])), cuff(k.steel, 0.075, 0.08)); } },
+  super: { color: '#2b62d9', build: (k) => g(mesh(ballG(1), k.main, null, null, [0.12, 0.125, 0.115]), mesh(rod(0.135, 0.085, 0.17, 28, 1), k.main, [0, 0.16, 0]),
+    mesh(ring(0.135, 0.014), k.gold, [0, 0.245, 0], [PI / 2, 0, 0]), mesh(ring(0.088, 0.014), k.gold, [0, 0.085, 0], [PI / 2, 0, 0])) },
+};
+
+// ---------- weapons ----------
+
+const grip = (k, len = 0.2, y = 0) => mesh(rod(0.026, 0.028, len, 16), k.leather, [0, y, 0]);
+export const WEAPONS = {
+  sword: { color: '#2f6fe0', hold: 'up', build: (k) => g(grip(k), mesh(ballG(0.04), k.main, [0, -0.125, 0]), mesh(boxG(0.3, 0.05, 0.065, 0.018), k.main, [0, 0.12, 0]),
+    mesh(flat([[-0.055, 0], [0.055, 0], [0.05, 0.62], [0, 0.76], [-0.05, 0.62]], 0.012, 0.012), k.metal, [0, 0.15, 0]), mesh(boxG(0.018, 0.5, 0.042, 0.005), k.steel, [0, 0.43, 0])) },
+  laser: { color: '#39e25a', hold: 'up', build: (k) => { k.main.emissive.set(k.color); k.main.emissiveIntensity = 1.7; return g(mesh(rod(0.032, 0.034, 0.26, 20), k.metal), mesh(ring(0.033, 0.01), k.black, [0, 0.06, 0], [PI / 2, 0, 0]),
+    mesh(ring(0.034, 0.01), k.black, [0, -0.06, 0], [PI / 2, 0, 0]), mesh(rod(0.042, 0.034, 0.05, 20), k.steel, [0, 0.14, 0]), mesh(new THREE.CapsuleGeometry(0.03, 0.78, 8, 16), k.main, [0, 0.58, 0])); } },
+  axe: { color: '#c9302c', hold: 'up', build: (k) => g(mesh(rod(0.026, 0.03, 0.86, 16), k.wood, [0, 0.22, 0]), mesh(ring(0.031, 0.014), k.main, [0, -0.16, 0], [PI / 2, 0, 0]),
+    ...[-1, 1].map((s) => mesh(flat([[0, -0.06], [0.12, -0.14], [0.21, -0.17], [0.245, 0], [0.21, 0.17], [0.12, 0.14], [0, 0.06]], 0.02, 0.012), k.metal, [0, 0.52, 0], [0, s < 0 ? PI : 0, 0])),
+    mesh(rod(0.05, 0.05, 0.15, 18), k.main, [0, 0.52, 0]), mesh(spike(0.04, 0.1), k.main, [0, 0.69, 0])) },
+  hammer: { color: '#8a94a0', hold: 'up', build: (k) => { k.main.metalness = 0.42; k.main.roughness = 0.35; return g(mesh(rod(0.03, 0.034, 0.66, 16), k.wood, [0, 0.14, 0]), mesh(ring(0.034, 0.013), k.gold, [0, -0.17, 0], [PI / 2, 0, 0]),
+    mesh(rod(0.13, 0.13, 0.36, 28), k.main, [0, 0.54, 0], [0, 0, PI / 2]), ...[-1, 1].map((s) => mesh(rod(0.145, 0.145, 0.05, 28), k.gold, [s * 0.15, 0.54, 0], [0, 0, PI / 2]))); } },
+  spear: { color: '#e5392f', hold: 'up', build: (k) => g(mesh(rod(0.022, 0.022, 1.35, 14), k.wood, [0, 0.12, 0]), mesh(flat([[0, 0.26], [-0.062, 0.07], [-0.022, 0], [0.022, 0], [0.062, 0.07]], 0.012, 0.01), k.metal, [0, 0.8, 0]),
+    mesh(rod(0.032, 0.03, 0.09, 16), k.main, [0, 0.77, 0]), ...[0, 1, 2].map((i) => mesh(spike(0.022, 0.13, 10), k.main, [Math.cos(i * 2.1) * 0.03, 0.67, Math.sin(i * 2.1) * 0.03], [PI, 0, 0]))) },
+  trident: { color: '#f2b933', hold: 'up', build: (k) => { k.main.metalness = 0.42; k.main.roughness = 0.3; return g(mesh(rod(0.024, 0.024, 1.15, 14), k.main, [0, 0.04, 0]), mesh(tube([[-0.13, 0.86, 0], [-0.13, 0.7, 0], [0, 0.6, 0], [0.13, 0.7, 0], [0.13, 0.86, 0]], 0.02), k.main), mesh(rod(0.02, 0.02, 0.3, 12), k.main, [0, 0.74, 0]),
+    ...[[-0.13, 0.9], [0, 0.94], [0.13, 0.9]].map(([x, y]) => mesh(spike(0.036, 0.12, 14), k.main, [x, y, 0]))); } },
+  bow: { color: '#a5622a', hold: 'bow', build: (k) => g(mesh(tube([[0, -0.52, -0.16], [0, -0.42, 0.0], [0, -0.16, 0.05], [0, 0, 0.0], [0, 0.16, 0.05], [0, 0.42, 0.0], [0, 0.52, -0.16]], 0.022, 40), k.main), mesh(rod(0.034, 0.034, 0.14, 16), k.leather),
+    mesh(rod(0.004, 0.004, 1.04, 6), k.white, [0, 0, -0.16]), mesh(rod(0.009, 0.009, 0.6, 8), k.wood, [0, 0.03, 0.12], [PI / 2, 0, 0]), mesh(spike(0.026, 0.07, 12), k.metal, [0, 0.03, 0.45], [PI / 2, 0, 0]),
+    ...[0, PI / 2].map((a) => mesh(boxG(0.06, 0.004, 0.09, 0.001), k.mat('#e5392f'), [0, 0.03, -0.13], [0, 0, a]))) },
+  shield: { color: '#2f6fe0', hold: 'shield', build: (k) => g(mesh(flat([[-0.26, 0.24], [0, 0.31], [0.26, 0.24], [0.25, -0.06], [0.14, -0.27], [0, -0.38], [-0.14, -0.27], [-0.25, -0.06]], 0.03, 0.02), k.metal, [0, 0, 0.1]),
+    mesh(flat([[-0.215, 0.2], [0, 0.26], [0.215, 0.2], [0.205, -0.05], [0.115, -0.235], [0, -0.325], [-0.115, -0.235], [-0.205, -0.05]], 0.03, 0.012), k.main, [0, 0, 0.12]),
+    mesh(flat(starPoints(5, 0.13, 0.056), 0.02, 0.01), k.gold, [0, -0.01, 0.15])) },
+  blaster: { color: '#8b3fe0', hold: 'aim', build: (k) => g(mesh(boxG(0.065, 0.17, 0.08, 0.018), k.steel, [0, -0.02, 0], [0.2, 0, 0]), mesh(new THREE.CapsuleGeometry(0.07, 0.2, 8, 20), k.main, [0, 0.1, 0.1], [PI / 2, 0, 0]),
+    ...[0.24, 0.29, 0.34].map((z, i) => mesh(ring(0.05 - i * 0.008, 0.014), k.mat('#ffcf33'), [0, 0.1, z])), mesh(rod(0.022, 0.03, 0.2, 16), k.steel, [0, 0.1, 0.3], [PI / 2, 0, 0]), mesh(ballG(0.036), k.glow('#ff5a36'), [0, 0.1, 0.42]),
+    mesh(flat([[0, 0], [-0.09, 0.09], [0.05, 0.02]], 0.015, 0.006), k.mat('#ffcf33'), [0, 0.165, 0.02], [0, PI / 2, 0])) },
+  cannon: { color: '#3f7d4e', hold: 'aim', build: (k) => g(mesh(boxG(0.07, 0.15, 0.08, 0.018), k.steel, [0, -0.01, 0]), mesh(rod(0.115, 0.115, 0.62, 28), k.main, [0, 0.16, 0.12], [PI / 2, 0, 0]), mesh(ring(0.115, 0.032), k.steel, [0, 0.16, 0.43]), mesh(rod(0.09, 0.09, 0.01, 24), k.black, [0, 0.16, 0.436], [PI / 2, 0, 0]),
+    mesh(ring(0.117, 0.016), k.mat('#ffcf33'), [0, 0.16, 0.2]), mesh(ring(0.117, 0.016), k.mat('#ffcf33'), [0, 0.16, 0.05]), mesh(domeG(0.115), k.main, [0, 0.16, -0.19], [-PI / 2, 0, 0]), mesh(rod(0.02, 0.02, 0.1, 12), k.black, [0, 0.31, 0.1]), mesh(rod(0.026, 0.026, 0.12, 14), k.steel, [0, 0.35, 0.1], [PI / 2, 0, 0])) },
+  wand: { color: '#ffcf33', hold: 'up', build: (k) => { k.main.emissive.set(k.color); k.main.emissiveIntensity = 0.5; return g(mesh(rod(0.017, 0.024, 0.56, 14), k.black, [0, 0.16, 0]), mesh(rod(0.0185, 0.0185, 0.07, 14), k.white, [0, 0.41, 0]), mesh(flat(starPoints(5, 0.13, 0.06), 0.03, 0.014), k.main, [0, 0.54, 0])); } },
+  bomb: { color: '#23252d', hold: 'up', build: (k) => { k.main.roughness = 0.2; return g(mesh(ballG(0.17), k.main, [0, 0.17, 0]), mesh(rod(0.05, 0.05, 0.05, 18), k.steel, [0, 0.345, 0]), mesh(tube([[0, 0.36, 0], [0.01, 0.42, 0], [0.05, 0.46, 0], [0.1, 0.46, 0]], 0.012), k.mat('#e8dcc0')),
+    mesh(flat(starPoints(8, 0.06, 0.026), 0.012, 0.005), k.glow('#ffb01f', 2), [0.115, 0.465, 0])); } },
+};
+
+// ---------- decorations ----------
+
+const curl = (k, x, y, z, r = 0.1) => mesh(ballG(r, 18), k.main, [x, y, z]);
+// Hats and hair are made for a head about 0.37 across from its middle; y = 0 is the top of the head.
+const HEAD = 0.37;
+const cap = (mat, part = 0.42, r = HEAD * 1.06, y = -HEAD) => mesh(domeG(r, part, 36), mat, [0, y, 0], null, [1.02, 1, 1]);
+
+export const DECOS = {
+  crown: { on: 'hat', stand: 'top', color: '#f7c02e', build: (k) => { k.main.metalness = 0.42; k.main.roughness = 0.25; k.main.side = THREE.DoubleSide; return g(
+    mesh(new THREE.CylinderGeometry(0.235, 0.215, 0.1, 40, 1, true), k.main, [0, 0.0, 0]), mesh(ring(0.217, 0.02), k.main, [0, -0.05, 0], [PI / 2, 0, 0]),
+    ...Array.from({ length: 8 }, (_, i) => { const a = i * PI / 4; return g(mesh(spike(0.062, 0.17, 4), k.main, [Math.sin(a) * 0.232, 0.12, Math.cos(a) * 0.232], [0, a + PI / 4, 0]), mesh(ballG(0.024, 12), i % 2 ? k.mat('#e5392f') : k.mat('#2f7fe0'), [Math.sin(a) * 0.236, 0.0, Math.cos(a) * 0.236]), mesh(ballG(0.02, 10), k.main, [Math.sin(a) * 0.232, 0.21, Math.cos(a) * 0.232])); })); } },
+  tophat: { on: 'hat', stand: 'top', color: '#22232b', build: (k) => g(mesh(spun([[0, 0.38], [0.225, 0.38], [0.235, 0.36], [0.205, 0.0], [0.205, -0.04]]), k.main), mesh(rod(0.345, 0.345, 0.025, 40), k.main, [0, -0.045, 0]), mesh(rod(0.216, 0.212, 0.075, 36), k.mat('#c9302c'), [0, 0.015, 0])) },
+  wizard: { on: 'hat', stand: 'top', color: '#4a35b5', build: (k) => g(mesh(spun([[0.4, -0.075], [0.41, -0.06], [0.26, -0.03], [0.225, 0.02], [0.15, 0.24], [0.085, 0.42], [0, 0.6]]), k.main), mesh(ring(0.23, 0.024), k.gold, [0, 0.01, 0], [PI / 2, 0, 0]),
+    ...[[0.3, 0.13, 0.185], [-0.7, 0.21, 0.155], [1.5, 0.27, 0.13], [2.7, 0.14, 0.18], [4.1, 0.2, 0.155]].map(([a, y, r]) => mesh(flat(starPoints(5, 0.045, 0.019), 0.006, 0.004), k.glow('#ffd84a', 0.5), [Math.sin(a) * (r + 0.012), y, Math.cos(a) * (r + 0.012)], [-0.35, a, 0, 'YXZ']))) },
+  cowboy: { on: 'hat', stand: 'top', color: '#9a6232', build: (k) => { const brim = new THREE.CylinderGeometry(0.44, 0.44, 0.02, 48, 6); const p = brim.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setY(i, p.getY(i) + Math.abs(x) ** 2.4 * 1.15); p.setX(i, x * 0.86); } brim.computeVertexNormals();
+    return g(mesh(brim, k.main, [0, -0.055, 0]), mesh(spun([[0, 0.21], [0.07, 0.225], [0.15, 0.235], [0.19, 0.19], [0.22, 0.02], [0.23, -0.05]]), k.main, null, null, [0.9, 1, 1.1]), mesh(ring(0.222, 0.02), k.leather, [0, -0.02, 0], [PI / 2, 0, 0], [0.92, 1.12, 1])); } },
+  cap: { on: 'hat', stand: 'top', color: '#2f6fe0', build: (k) => g(cap(k.main, 0.4), mesh(rod(1, 1, 1, 36), k.main, [0, -0.27, 0.37], [0.12, 0, 0], [0.24, 0.022, 0.2]), mesh(ballG(0.026), k.white, [0, 0.022, 0])) },
+  party: { on: 'hat', stand: 'top', color: '#ff4fa0', build: (k) => g(mesh(spike(0.17, 0.42, 36), k.main, [0, 0.16, 0]), ...[0.0, 0.11, 0.22].map((y, i) => mesh(ring(0.163 - (y + 0.05) * 0.405, 0.012), [k.mat('#ffd23a'), k.mat('#35c4e8'), k.mat('#7ee04a')][i], [0, y, 0], [PI / 2, 0, 0])), mesh(ballG(0.05), k.mat('#ffd23a'), [0, 0.385, 0])) },
+  knight: { on: 'hat', stand: 'top', color: '#b9c4ce', build: (k) => { k.main.metalness = 0.42; k.main.roughness = 0.28; return g(cap(k.main, 0.5, HEAD * 1.09), mesh(ring(HEAD * 1.09, 0.026), k.main, [0, -HEAD, 0], [PI / 2, 0, 0], [1.02, 1, 1]), mesh(boxG(0.05, 0.27, 0.03, 0.008), k.main, [0, -0.46, 0.415]), mesh(tube([[0, 0.02, 0.2], [0, 0.13, 0.05], [0, 0.12, -0.16], [0, -0.03, -0.34], [0, -0.2, -0.45]], 0.055), k.mat('#e5392f'))); } },
+  viking: { on: 'hat', stand: 'top', color: '#8d99a5', build: (k) => { k.main.metalness = 0.42; k.main.roughness = 0.32; return g(cap(k.main, 0.42), mesh(ring(HEAD * 1.035, 0.03), k.gold, [0, -0.265, 0], [PI / 2, 0, 0]), ...[-1, 1].map((s) => g(mesh(tube([[s * 0.33, -0.17, 0], [s * 0.46, -0.13, 0], [s * 0.54, 0.0, 0], [s * 0.53, 0.09, 0]], 0.055), k.mat('#f4ead2')), mesh(spike(0.055, 0.17, 16), k.mat('#f4ead2'), [s * 0.518, 0.17, 0], [0, 0, s * 0.12])))); } },
+  santa: { on: 'hat', stand: 'top', color: '#d9252b', build: (k) => g(mesh(spun([[0.33, -0.13], [0.29, 0.03], [0.2, 0.17], [0.11, 0.28], [0, 0.34]]), k.main), mesh(tube([[0, 0.27, 0], [0.09, 0.33, 0], [0.24, 0.26, 0], [0.33, 0.1, 0]], 0.06), k.main), mesh(ring(0.32, 0.062), k.mat('#ffffff', { roughness: 1 }), [0, -0.13, 0], [PI / 2, 0, 0]), mesh(ballG(0.08), k.mat('#ffffff', { roughness: 1 }), [0.34, 0.05, 0])) },
+  halo: { on: 'hat', stand: 'top', color: '#ffd84a', build: (k) => { k.main.emissive.set(k.color); k.main.emissiveIntensity = 0.9; return g(mesh(ring(0.2, 0.028, PI * 2, 48), k.main, [0, 0.2, 0], [PI / 2 - 0.12, 0, 0])); } },
+  spikyhair: { on: 'hat', stand: 'top', color: '#f0c419', build: (k) => g(cap(k.main, 0.4, HEAD * 1.05), ...Array.from({ length: 19 }, (_, i) => { const t = Math.sqrt(i / 19) * 1.15, a = i * 2.4; const d = [Math.sin(t) * Math.cos(a), Math.cos(t), Math.sin(t) * Math.sin(a)]; const m = mesh(spike(0.085, 0.27, 12), k.main, [d[0] * 0.44, d[1] * 0.44 - HEAD, d[2] * 0.44]); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...d)); return m; })) },
+  curlyhair: { on: 'hat', stand: 'top', color: '#6b3a1c', build: (k) => { k.main.roughness = 0.85; return g(...Array.from({ length: 34 }, (_, i) => { const t = 0.12 + Math.sqrt(i / 34) * 1.5, a = i * 2.4; const x = Math.sin(t) * Math.cos(a), y = Math.cos(t), z = Math.sin(t) * Math.sin(a); return z > 0.62 && y < 0.55 ? null : curl(k, x * 0.375, y * 0.385 - HEAD, z * 0.365, 0.105); })); } },
+  longhair: { on: 'hat', stand: 'top', color: '#8a4a1f', build: (k) => { k.main.roughness = 0.6; return g(cap(k.main, 0.42, HEAD * 1.08), mesh(ballG(1, 28), k.main, [0, -0.55, -0.2], null, [0.375, 0.5, 0.24]), ...[-1, 1].map((s) => mesh(new THREE.CapsuleGeometry(0.075, 0.42, 8, 18), k.main, [s * 0.35, -0.5, 0.02], [0, 0, s * 0.06]))); } },
+  mohawk: { on: 'hat', stand: 'top', color: '#39d353', build: (k) => g(...Array.from({ length: 9 }, (_, i) => { const t = -0.75 + i * 0.26; const m = mesh(spike(0.075, 0.33 - Math.abs(i - 3.5) * 0.02, 4), k.main, [0, Math.cos(t) * 0.46 - HEAD, -Math.sin(t) * 0.46], null, [0.6, 1, 1]); m.rotation.x = -t; return m; })) },
+  horns: { on: 'hat', stand: 'top', color: '#f2e6c8', build: (k) => g(...[-1, 1].map((s) => g(mesh(tube([[s * 0.17, -0.09, 0], [s * 0.26, 0.05, 0], [s * 0.29, 0.17, 0.02]], 0.06), k.main), mesh(spike(0.06, 0.2, 18), k.main, [s * 0.288, 0.255, 0.028], [0.1, 0, s * 0.12])))) },
+  bunnyears: { on: 'hat', stand: 'top', color: '#f6f2ee', build: (k) => { k.main.roughness = 0.9; return g(...[-1, 1].map((s) => { const e = g(mesh(ballG(1, 22), k.main, [0, 0.24, 0], null, [0.075, 0.3, 0.045]), mesh(ballG(1, 20), k.mat('#ff9dba'), [0, 0.24, 0.022], null, [0.045, 0.235, 0.034])); e.position.set(s * 0.14, -0.06, 0); e.rotation.z = -s * 0.2; return e; })); } },
+  catears: { on: 'hat', stand: 'top', color: '#ff9a3c', build: (k) => g(...[-1, 1].map((s) => { const e = g(mesh(spike(0.115, 0.22, 24), k.main, [0, 0.09, 0], null, [1, 1, 0.55]), mesh(spike(0.07, 0.145, 20), k.mat('#ffb3c4'), [0, 0.07, 0.036], null, [1, 1, 0.5])); e.position.set(s * 0.21, -0.09, 0); e.rotation.z = -s * 0.42; return e; })) },
+  antennae: { on: 'hat', stand: 'top', color: '#7ee04a', build: (k) => g(...[-1, 1].map((s) => g(mesh(tube([[s * 0.09, -0.04, 0], [s * 0.11, 0.12, 0.02], [s * 0.2, 0.26, 0.05]], 0.014), k.black), mesh(ballG(0.055), k.main, [s * 0.2, 0.28, 0.05])))) },
+  glasses: { on: 'eyes', stand: 'face', color: '#1b1b20', build: (k) => g(...[-1, 1].map((s) => g(mesh(ring(0.105, 0.016), k.main, [s * 0.135, 0, 0.1]), mesh(rod(0.1, 0.1, 0.006, 28), k.mat('#bfe6ff', { transparent: true, opacity: 0.35, roughness: 0.05 }), [s * 0.135, 0, 0.1], [PI / 2, 0, 0]), mesh(rod(0.01, 0.01, 0.34, 8), k.main, [s * 0.3, 0.02, -0.02], [PI / 2, 0, s * 0.32]))), mesh(rod(0.012, 0.012, 0.07, 10), k.main, [0, 0.015, 0.105], [0, 0, PI / 2])) },
+  shades: { on: 'eyes', stand: 'face', color: '#17181d', build: (k) => { k.main.roughness = 0.08; return g(...[-1, 1].map((s) => g(mesh(flat([[-0.115, 0.055], [0.115, 0.055], [0.1, -0.055], [0, -0.085], [-0.095, -0.05]], 0.012, 0.014), k.main, [s * 0.13, 0, 0.095], [0, s * 0.16, 0]), mesh(rod(0.012, 0.012, 0.34, 8), k.main, [s * 0.3, 0.035, -0.04], [PI / 2, 0, s * 0.3]))), mesh(boxG(0.08, 0.026, 0.02, 0.006), k.main, [0, 0.04, 0.1])); } },
+  mask: { on: 'eyes', stand: 'face', color: '#d9252b', build: (k) => { const s = new THREE.Shape(); s.moveTo(0, 0.05); s.splineThru([V2(0.14, 0.1), V2(0.31, 0.1), V2(0.27, -0.04), V2(0.13, -0.1), V2(0, -0.035), V2(-0.13, -0.1), V2(-0.27, -0.04), V2(-0.31, 0.1), V2(-0.14, 0.1), V2(0, 0.05)]); for (const x of [-1, 1]) { const o = new THREE.Path(); o.absellipse(x * 0.14, 0.005, 0.075, 0.055, 0, PI * 2); s.holes.push(o); } const geo = new THREE.ShapeGeometry(s, 24); const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, 0.035 - p.getX(i) ** 2 * 1.45); geo.computeVertexNormals(); k.main.side = THREE.DoubleSide; return g(mesh(geo, k.main)); } },
+  moustache: { on: 'lip', stand: 'face', color: '#4a2a14', build: (k) => g(...[-1, 1].map((s) => g(mesh(tube([[s * 0.01, 0, 0.03], [s * 0.07, -0.018, 0.035], [s * 0.14, -0.005, 0.012], [s * 0.18, 0.045, -0.015]], 0.028), k.main), mesh(ballG(0.0285, 14), k.main, [s * 0.18, 0.045, -0.015])))) },
+  beard: { on: 'chin', stand: 'face', color: '#e9e6e1', build: (k) => { k.main.roughness = 0.9; return g(mesh(ballG(1, 26), k.main, [0, -0.13, -0.01], null, [0.23, 0.22, 0.12]), mesh(spike(0.15, 0.27, 24), k.main, [0, -0.31, 0.0], [PI, 0, 0], [1, 1, 0.6])); } },
+  bowtie: { on: 'neck', stand: 'face', color: '#e5392f', build: (k) => g(...[-1, 1].map((s) => mesh(spike(0.075, 0.13, 20), k.main, [s * 0.07, 0, 0.02], [0, 0, s * PI / 2], [1, 1, 0.5])), mesh(ballG(0.034), k.mat(k.shadeOf(-0.25)), [0, 0, 0.03])) },
+  medal: { on: 'chest', stand: 'face', color: '#f7c02e', build: (k) => { k.main.metalness = 0.42; k.main.roughness = 0.28; return g(mesh(flat([[-0.05, 0.13], [0.05, 0.13], [0.035, 0.02], [-0.035, 0.02]], 0.008, 0.004), k.mat('#2f6fe0'), [0, 0, 0.012]), mesh(rod(0.066, 0.066, 0.02, 32), k.main, [0, -0.025, 0.02], [PI / 2, 0, 0]), mesh(flat(starPoints(5, 0.045, 0.02), 0.008, 0.004), k.mat(k.shadeOf(-0.2)), [0, -0.025, 0.034])); } },
+  badge: { on: 'chest', stand: 'face', color: '#f7c02e', build: (k) => { k.main.metalness = 0.42; k.main.roughness = 0.28; return g(mesh(flat(starPoints(6, 0.105, 0.058), 0.012, 0.01), k.main, [0, 0, 0.014]), mesh(ballG(0.03), k.mat(k.shadeOf(-0.2)), [0, 0, 0.024], null, [1, 1, 0.4])); } },
+  cape: { on: 'back', stand: 'back', color: '#d9252b', build: (k) => { const geo = new THREE.PlaneGeometry(1, 1, 24, 18); const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), t = 0.5 - p.getY(i); const w = 0.52 + t * 0.46; p.setXYZ(i, x * w, 0.17 - t * 0.86, 0.035 + t * 0.2 + Math.cos(x * PI * 6) * 0.03 * t - x * x * 0.34 * (1 - t * 0.55)); } geo.computeVertexNormals(); k.main.side = THREE.DoubleSide; k.main.roughness = 0.7; return g(mesh(geo, k.main), ...[-1, 1].map((s) => mesh(ballG(0.038), k.gold, [s * 0.25, 0.17, -0.03]))); } },
+  wings: { on: 'back', stand: 'back', color: '#ffffff', build: (k) => g(...[-1, 1].map((s) => { const w = g(...Array.from({ length: 7 }, (_, i) => mesh(ballG(1, 18), k.main, [0.17 + i * 0.045, 0.2 - i * 0.075, 0.03 + i * 0.004], [0, 0, 0.85 - i * 0.2], [0.27 - i * 0.017, 0.062, 0.028]))); w.scale.x = s; w.rotation.y = -s * 0.35; w.name = s > 0 ? 'wingL' : 'wingR'; return w; })) },
+  batwings: { on: 'back', stand: 'back', color: '#3a2352', build: (k) => g(...[-1, 1].map((s) => { const w = g(mesh(flat([[0, -0.08], [0.02, 0.12], [0.22, 0.34], [0.56, 0.36], [0.5, 0.14], [0.52, -0.08], [0.36, 0.0], [0.3, -0.18], [0.18, -0.06]], 0.012, 0.008), k.main, [0, 0, 0.04]), mesh(tube([[0.01, 0.06, 0.055], [0.22, 0.34, 0.055], [0.57, 0.37, 0.055]], 0.018), k.mat(k.shadeOf(0.3)))); w.scale.x = s; w.rotation.y = -s * 0.35; w.name = s > 0 ? 'wingL' : 'wingR'; return w; })) },
+  tail: { on: 'low', stand: 'back', color: '#e5392f', build: (k) => g(mesh(tube([[0, 0, 0], [0, -0.05, 0.16], [0, 0.03, 0.32], [0, 0.2, 0.38], [0, 0.34, 0.33]], 0.032), k.main), mesh(flat([[0, 0.12], [-0.085, -0.02], [0, 0.02], [0.085, -0.02]], 0.02, 0.012), k.main, [0, 0.37, 0.325], [0.25, PI / 2, 0])) },
+  spikes: { on: 'spine', stand: 'back', color: '#ffb01f', build: (k) => g(...[0.24, 0.08, -0.08, -0.24].map((y, i) => mesh(spike(0.075 - Math.abs(i - 1.2) * 0.008, 0.2, 4), k.main, [0, y, 0.06 - (y * y) * 0.7], [PI / 2 - y * 0.8, 0, 0], [0.55, 1, 1]))) },
+  jetpack: { on: 'back', stand: 'back', color: '#cfd6dd', build: (k) => { k.main.metalness = 0.42; k.main.roughness = 0.3; return g(mesh(boxG(0.1, 0.28, 0.06, 0.02), k.steel, [0, 0, 0.05]), ...[-1, 1].map((s) => g(mesh(new THREE.CapsuleGeometry(0.088, 0.26, 10, 22), k.main, [s * 0.115, 0, 0.09]), mesh(ring(0.09, 0.013), k.mat('#e5392f'), [s * 0.115, 0.08, 0.09], [PI / 2, 0, 0]), mesh(rod(0.045, 0.07, 0.07, 18), k.black, [s * 0.115, -0.24, 0.09]), mesh(spike(0.055, 0.17, 18), k.glow('#ff9a1f', 1.8), [s * 0.115, -0.35, 0.09], [PI, 0, 0])))); } },
+};
+
+export const CATALOG = { eye: EYES, nose: NOSES, shoes: SHOES, gloves: GLOVES, weapon: WEAPONS, deco: DECOS };
+
+/** Builds one thing from the catalog in a colour ('skin' takes the colour underneath). */
+export function buildPart(kind, style, color, skin = '#f2b98f') {
+  const def = CATALOG[kind][style];
+  const chosen = color || def.color;
+  const kit = materialKit(chosen === 'skin' ? skin : chosen);
+  const group = def.build(kit);
+  group.userData.main = kit.main;
+  return group;
+}
+
+/** Frees the memory of something made with buildPart. */
+export function dispose(object) {
+  object.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+}

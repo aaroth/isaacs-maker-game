@@ -1,0 +1,10 @@
+Isaac's Maker Game: who made the parts
+
+Characters, clothes, weapons and sounds are all made by the game's own code.
+
+3D engine
+  three.js 0.170.0, https://threejs.org (MIT License, see vendor/THREE-LICENSE.txt)
+
+Letters
+  Fredoka by Milena Brandão and Hafontia, and Luckiest Guy by Astigmatic,
+  from Google Fonts (SIL Open Font License 1.1, https://openfontlicense.org)

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Isaac's Maker Game</title>
+<meta name="theme-color" content="#1d2350">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='12' width='26' height='17' rx='3' fill='%2324304a'/%3E%3Cpath d='M3 6 L28 2 L29 8 L4 12 Z' fill='%23ffc21a'/%3E%3Cpath d='M8 5.2 L12 10.7 M15 4.1 L19 9.6 M22 3 L26 8.5' stroke='%2324304a' stroke-width='3'/%3E%3Cpath d='M13 16.5 L21 20.5 L13 24.5 Z' fill='%23fff'/%3E%3C/svg%3E">
+<!-- Before publishing, run tools/version_maker.py so browsers fetch matching new files. -->
+<link rel="preload" href="fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css?v=2">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="view" hidden></canvas>
+<div id="app"></div>
+<div id="dialog-root"></div>
+<script type="module" src="js/app.js?v=2"></script>
+</body>
+</html>
