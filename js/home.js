@@ -1,9 +1,9 @@
 // The front page (movies, TV shows, video games) and the shelf of movies.
 
-import * as db from './db.js?v=7';
-import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=7';
-import { hasPassword, passwordSettings, isLocked } from './lock.js?v=7';
-import { soundOn, setSoundOn, pop, unpop, nope, tada } from './sound.js?v=7';
+import * as db from './db.js?v=8';
+import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=8';
+import { hasPassword, passwordSettings, isLocked } from './lock.js?v=8';
+import { soundOn, setSoundOn, pop, unpop, nope, tada } from './sound.js?v=8';
 
 const POSTERS = ['#e4312b', '#2a62d8', '#2fa84f', '#ff7a1a', '#6a3fd0', '#19b8b0', '#ff4fa0', '#24304a'];
 

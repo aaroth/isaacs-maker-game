@@ -5,9 +5,9 @@
 // be changed. They stand on the ground at y = 0 and face z. A person is about 1.6 tall.
 
 import * as THREE from 'three';
-import { CATALOG, WEAPONS, buildPart, g, mesh, ballG, domeG, rod, spike, ring, spun, flat, boxG, starPoints, tube } from './parts.js?v=7';
-import { lumpy } from './build.js?v=7';
-import { stickerPicture } from './stickers.js?v=7';
+import { CATALOG, WEAPONS, buildPart, g, mesh, ballG, domeG, rod, spike, ring, spun, flat, boxG, starPoints, tube } from './parts.js?v=8';
+import { lumpy, shining } from './build.js?v=8';
+import { stickerPicture } from './stickers.js?v=8';
 
 const { PI, sin, cos } = Math;
 const round = (n, fn) => Array.from({ length: n }, (_, i) => fn(i / n * PI * 2, i));
@@ -15,6 +15,44 @@ const move = (o, x, y, z) => { o.position.set(x, y, z); return o; };
 const blob = (r, seed, amount = 0.07) => lumpy(ballG(r, 18), amount, seed);
 
 const wheel = (k, r, w) => g(mesh(rod(r, r, w, 28), k.black, null, [0, 0, PI / 2]), mesh(rod(r * 0.55, r * 0.55, w + 0.02, 20), k.metal, null, [0, 0, PI / 2]), mesh(rod(r * 0.18, r * 0.18, w + 0.05, 12), k.steel, null, [0, 0, PI / 2]));
+
+/** A rocket ship, 3.5 tall. userData.burn (0 to 1) is how hard its engine is burning. */
+function buildRocket(k) {
+  k.main.roughness = 0.25;
+  const shell = k.mat('#f4f7fa', { roughness: 0.28 }), dark = k.mat('#3b434d', { metalness: 0.4, roughness: 0.4 }), glass = k.mat('#4fb9ee', { roughness: 0.05, emissive: '#1c6fa8', emissiveIntensity: 0.35 });
+  // How wide the body is, from the engine up to the nose.
+  const body = [[0.36, 0.5], [0.47, 0.72], [0.56, 1.05], [0.6, 1.45], [0.585, 1.85], [0.52, 2.25], [0.42, 2.6]];
+  const wide = (y) => { let i = 1; while (i < body.length - 1 && body[i][1] < y) i++; const [a, b] = [body[i - 1], body[i]]; return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]); };
+  const band = (y, h, m) => mesh(spun([[wide(y) - 0.02, y], [wide(y) + 0.018, y + 0.01], [wide(y + h) + 0.018, y + h - 0.01], [wide(y + h) - 0.02, y + h]], 40), m);
+  const porthole = (y, r) => g(mesh(ring(r, r * 0.24), k.gold), mesh(ballG(r, 20), glass, [0, 0, -0.01], null, [1, 1, 0.3]), mesh(ballG(r * 0.2, 10), k.white, [-r * 0.36, r * 0.38, r * 0.26], null, [1, 1, 0.4]));
+  const put = (o, y, a, out = 0) => { const r = wide(y) + out; o.position.set(sin(a) * r, y, cos(a) * r); o.rotation.set(0, a, 0); return o; };
+  const fin = flat([[0.36, 1.3], [0.62, 1.08], [0.94, 0.62], [1.06, 0.02], [0.9, 0], [0.74, 0.3], [0.36, 0.56]], 0.05, 0.02);
+  const fire = (r, m) => { const f = mesh(spun([[0, -1], [r * 0.35, -0.8], [r * 0.8, -0.5], [r, -0.25], [r * 0.8, 0]], 20), m); f.castShadow = false; return f; };
+  // Only the far side of the outer flames is drawn, so the hotter ones inside show.
+  const far = (color) => Object.assign(shining(color), { side: THREE.BackSide });
+  const flames = [fire(0.13, shining('#fffbe0')), fire(0.23, far('#ffd23f')), fire(0.33, far('#ff7a1a'))], jet = g(...flames);
+  jet.position.y = 0.34;
+  const all = g(mesh(spun([[0, 0.5], ...body, [0, 2.6]], 40), shell),
+    mesh(spun([[0.425, 2.58], [0.36, 2.84], [0.25, 3.1], [0.12, 3.31], [0, 3.4]], 40), k.main), mesh(ballG(0.055, 14), k.gold, [0, 3.42, 0]),
+    band(2.42, 0.1, k.main), band(0.86, 0.14, k.main), band(1.06, 0.05, k.gold),
+    mesh(spun([[0.2, 0.52], [0.24, 0.42], [0.35, 0.25], [0.31, 0.25], [0.2, 0.42]], 32), dark),
+    ...round(4, (a) => mesh(fin, k.main, null, [0, a + PI / 4, 0])),
+    ...round(4, (a) => mesh(ballG(0.06, 12), k.gold, [cos(a + PI / 4) * 0.98, 0.03, -sin(a + PI / 4) * 0.98])),
+    put(porthole(1.98, 0.21), 1.98, 0, -0.01), put(porthole(1.52, 0.12), 1.52, 0, 0), ...[-1, 1].map((s) => put(porthole(1.75, 0.13), 1.75, s * PI / 2, -0.005)),
+    ...[-0.55, 0.55].map((a) => put(mesh(flat(starPoints(5, 0.11, 0.046), 0.012, 0.004), k.main), 1.5, a, 0.01)),
+    ...round(16, (a) => put(mesh(ballG(0.018, 8), k.steel), 2.34, a, 0.005)), jet);
+  all.userData.burn = 0;
+  all.userData.tick = (t) => {
+    const burn = all.userData.burn;
+    jet.visible = burn > 0.02;
+    // Tiny when it is off, so that it doesn't count when the rocket is measured.
+    if (!jet.visible) { jet.scale.setScalar(0.001); return; }
+    jet.scale.set(0.55 + burn * 0.45, 0.3 + burn * 1.35, 0.55 + burn * 0.45);
+    flames.forEach((f, i) => { const n = sin(t * 31 + i * 2) * 0.5 + sin(t * 47 + i) * 0.5; f.scale.set(1 - n * 0.07, (0.62 + i * 0.2) * (1 + n * 0.13), 1 - n * 0.07); });
+  };
+  all.userData.tick(0);
+  return all;
+}
 
 export const THINGS = {
   tree: { color: '#46a04a', build: (k) => { k.main.roughness = 0.9; return g(mesh(rod(0.16, 0.25, 1.6, 12), k.wood, [0, 0.8, 0]), mesh(rod(0.05, 0.09, 0.7, 8), k.wood, [0.28, 1.45, 0], [0, 0, -0.9]),
@@ -50,6 +88,7 @@ export const THINGS = {
   boat: { color: '#b5622a', build: (k) => { k.main.side = THREE.DoubleSide; k.main.roughness = 0.6; const hull = new THREE.CylinderGeometry(1, 1, 1, 20, 14, true, PI / 2, PI), p = hull.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getY(i) * 2, a = p.getX(i), b = p.getZ(i), w = Math.sqrt(Math.max(0.0, 1 - Math.abs(u) ** 2.4)); p.setXYZ(i, a * 0.62 * w, b * 0.55 * (0.7 + 0.3 * w) + Math.abs(u) ** 3 * 0.28, u * 1.5); } hull.computeVertexNormals(); const sail = flat([[0.06, 0.95], [1.05, 1.02], [0.06, 2.5]], 0.012, 0.004); sail.rotateY(PI / 2);
     return g(mesh(hull, k.main, [0, 0.56, 0]), mesh(boxG(0.98, 0.04, 2.1, 0.01), k.wood, [0, 0.38, 0]), mesh(boxG(1.05, 0.05, 0.26, 0.01), k.wood, [0, 0.52, -0.55]), mesh(rod(0.045, 0.055, 2.3, 12), k.wood, [0, 1.5, 0.2]), mesh(sail, k.white, [0, 0, 0.16]), mesh(flat([[0, 0], [0.4, 0.12], [0, 0.26]], 0.012, 0.003), k.mat('#e4312b'), [0, 2.62, 0.2], [0, PI / 2, 0])); } },
   plane: { color: '#ffc21a', build: (k) => { k.main.roughness = 0.25; const prop = g(mesh(boxG(1.0, 0.1, 0.03, 0.01), k.wood), mesh(ballG(0.09), k.steel, [0, 0, 0.03])); prop.position.set(0, 0.75, 1.2); const all = g(mesh(ballG(1, 28), k.main, [0, 0.75, 0], null, [0.34, 0.36, 1.2]), mesh(boxG(3.1, 0.07, 0.62, 0.03), k.main, [0, 0.66, 0.25]), mesh(boxG(1.15, 0.05, 0.36, 0.02), k.main, [0, 0.85, -1.0]), mesh(flat([[0, 0], [-0.42, 0], [-0.42, 0.48], [-0.2, 0.5]], 0.04), k.mat('#e4312b'), [0, 0.88, -0.75], [0, -PI / 2, 0]), mesh(ballG(1, 20), k.mat('#bfe6f7', { roughness: 0.05 }), [0, 1.02, 0.18], null, [0.2, 0.2, 0.34]), prop, ...[-1, 1].map((s) => g(move(wheel(k, 0.17, 0.09), s * 0.4, 0.17, 0.4), mesh(rod(0.025, 0.025, 0.5, 8), k.steel, [s * 0.33, 0.4, 0.4], [0, 0, s * 0.25]))), ...[-1, 1].map((s) => mesh(flat(starPoints(5, 0.2, 0.085), 0.01, 0.004), k.white, [s * 1.1, 0.705, 0.25], [-PI / 2, 0, 0]))); all.userData.tick = (t) => { prop.rotation.z = t * 16; }; return all; } },
+  rocket: { color: '#e4312b', build: buildRocket },
   ball: { color: '#ff4a3d', build: (k) => { k.main.roughness = 0.25; const s = 0.36, piece = (i, m) => mesh(new THREE.SphereGeometry(s, 8, 20, i * PI / 3, PI / 3), m, [0, s, 0], [0.35, 0, 0.3]); return g(...[0, 1, 2, 3, 4, 5].map((i) => piece(i, i % 2 ? k.white : k.main)), ...[[0.3, 1], [0.3, -1]].map(([, d]) => { const v = new THREE.Vector3(0, d * s * 0.985, 0).applyEuler(new THREE.Euler(0.35, 0, 0.3)); const m = mesh(ballG(0.07), k.mat('#ffd23a'), [v.x, v.y + s, v.z]); return m; })); } },
   balloons: { color: '#e4312b', build: (k) => { k.main.roughness = 0.15; const mats = [k.main, k.mat('#ffc21a', { roughness: 0.15 }), k.mat('#2a7fe0', { roughness: 0.15 })]; const spots = [[0, 1.95, 0.05], [-0.36, 1.68, -0.06], [0.37, 1.62, 0]]; const all = g(mesh(blob(0.1, 2), k.steel, [0, 0.06, 0]), ...spots.flatMap(([x, y, z], i) => [mesh(ballG(0.27, 28), mats[i], [x, y, z], null, [1, 1.2, 1]), mesh(spike(0.05, 0.07), mats[i], [x, y - 0.34, z]), mesh(tube([[0, 0.12, 0], [x * 0.3, 0.7, z], [x, y - 0.36, z]], 0.007), k.white)])); all.userData.tick = (t) => { all.rotation.z = sin(t * 1.1) * 0.035; }; return all; } },
   cake: { color: '#ff9ec7', build: (k) => { const cream = k.mat('#fffaf0', { roughness: 0.6 }); return g(mesh(rod(0.62, 0.62, 0.04, 40), k.metal, [0, 0.02, 0]), mesh(rod(0.52, 0.52, 0.34, 40), k.main, [0, 0.21, 0]), mesh(rod(0.35, 0.35, 0.28, 36), cream, [0, 0.52, 0]), ...round(16, (a) => mesh(ballG(0.06, 12), cream, [cos(a) * 0.5, 0.38, sin(a) * 0.5])), ...round(11, (a) => mesh(ballG(0.05, 12), k.main, [cos(a) * 0.32, 0.66, sin(a) * 0.32])), ...round(5, (a, i) => g(mesh(rod(0.02, 0.02, 0.2, 10), [k.mat('#2a7fe0'), k.mat('#ffc21a'), k.mat('#e4312b')][i % 3], [cos(a) * 0.18, 0.76, sin(a) * 0.18]), mesh(ballG(0.03, 10), k.glow('#ffb52e', 1.8), [cos(a) * 0.18, 0.89, sin(a) * 0.18], null, [0.8, 1.5, 0.8])))); } },

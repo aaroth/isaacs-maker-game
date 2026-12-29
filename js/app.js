@@ -6,15 +6,15 @@
 //   #/movie/<id>/scenes   making the scenes
 //   #/movie/<id>/show     watching the movie
 
-import * as db from './db.js?v=7';
-import { h } from './ui.js?v=7';
-import { isLocked, lockScreen } from './lock.js?v=7';
-import { homeScreen, shelfScreen } from './home.js?v=7';
-import { Maker } from './maker.js?v=7';
-import { Lineup } from './lineup.js?v=7';
-import { SceneMaker } from './scenes.js?v=7';
-import { Show } from './show.js?v=7';
-import { setView, frame } from './studio.js?v=7';
+import * as db from './db.js?v=8';
+import { h } from './ui.js?v=8';
+import { isLocked, lockScreen } from './lock.js?v=8';
+import { homeScreen, shelfScreen } from './home.js?v=8';
+import { Maker } from './maker.js?v=8';
+import { Lineup } from './lineup.js?v=8';
+import { SceneMaker } from './scenes.js?v=8';
+import { Show } from './show.js?v=8';
+import { setView, frame } from './studio.js?v=8';
 
 const app = document.getElementById('app');
 let current = null, turn = 0;

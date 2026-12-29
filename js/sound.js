@@ -97,6 +97,31 @@ const NOISES = {
 };
 export const makeNoise = (name) => play(NOISES[name] || (() => {}))();
 
+// How loud and how sharp a rocket ship roars: [part of the way, loudness, tone in Hz], in order.
+const ROARS = {
+  launch: [[0, 0.02, 200], [0.06, 0.3, 420], [0.28, 0.42, 620], [0.42, 0.47, 1300], [0.62, 0.32, 900], [1, 0.005, 180]],
+  land: [[0, 0.005, 180], [0.45, 0.25, 700], [0.86, 0.5, 900], [0.94, 0.08, 260], [1, 0.005, 160]],
+  go: [[0, 0.02, 250], [0.1, 0.3, 700], [0.85, 0.28, 650], [1, 0.02, 250]],
+};
+
+/** A rocket ship roaring for dur seconds, from s seconds into it. stop() ends it early. */
+export function startRoar(kind, dur, s = 0) {
+  if (dur - s < 0.05 || !ready()) return null;
+  const now = audio.currentTime, out = audio.createGain(), soft = audio.createBiquadFilter(), shake = audio.createGain(), wobble = audio.createOscillator(), deep = audio.createGain();
+  const steps = ROARS[kind].map(([u, loud, hz]) => [u * dur, loud, hz]), next = steps.findIndex(([at]) => at > s), [a, b] = [steps[next - 1], steps[next]], k = (s - a[0]) / (b[0] - a[0]);
+  soft.type = 'lowpass'; soft.Q.value = 0.6;
+  out.gain.setValueAtTime(a[1] + (b[1] - a[1]) * k, now); soft.frequency.setValueAtTime(a[2] + (b[2] - a[2]) * k, now);
+  for (const [at, loud, hz] of steps.slice(next)) { out.gain.linearRampToValueAtTime(loud, now + at - s); soft.frequency.linearRampToValueAtTime(hz, now + at - s); }
+  wobble.frequency.value = 17; deep.gain.value = 0.22;             // the rumble
+  wobble.connect(deep).connect(shake.gain);
+  // The same hiss at three speeds, so nobody hears it going round.
+  const hiss = [1, 0.61, 0.37].map((rate) => { const n = audio.createBufferSource(); n.buffer = noise; n.loop = true; n.playbackRate.value = rate; n.connect(soft); return n; });
+  soft.connect(shake).connect(out).connect(bus);
+  for (const n of [...hiss, wobble]) { n.start(now); n.stop(now + dur - s + 0.05); }
+  hiss[0].onended = () => out.disconnect();
+  return { stop() { const t = audio.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(0, t, 0.05); for (const n of [...hiss, wobble]) try { n.stop(t + 0.3); } catch { /* already over */ } } };
+}
+
 // ---------- music ----------
 
 // Notes one after another, a dot for "keep still". beat: seconds for each.

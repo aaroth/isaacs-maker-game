@@ -3,22 +3,22 @@
 // get things to do: paths to walk, jumps, fights...
 
 import * as THREE from 'three';
-import * as db from './db.js?v=7';
-import { h, confirmDialog, openDialog, toast, checkIcon, arrow } from './ui.js?v=7';
-import { Stage, HOME } from './stage.js?v=7';
-import { Player } from './player.js?v=7';
-import { Voices, recordVoice } from './voice.js?v=7';
-import { STYLES, WordsArt, loadFaces, openingWords, endingWords, plainWords, creditsLength } from './words.js?v=7';
-import { Timeline } from './timeline.js?v=7';
-import { MOVES, SHOTS, VOICES, poseAt, insert, settle, smooth, pathLength, lengthOf, endOf, canFight } from './acting.js?v=7';
-import { SETS } from './sets.js?v=7';
-import { WEAPONS } from './parts.js?v=7';
-import { THINGS, ON_WALL } from './things.js?v=7';
-import { STICKER_GROUPS, STICKER_NAMES, isEmoji, stickerSrc } from './stickers.js?v=7';
-import { pictureOf, slider, swatches } from './controls.js?v=7';
-import { getRenderer, setView, snapshot, fit } from './studio.js?v=7';
-import { takePhoto, pickPhoto } from './camera.js?v=7';
-import { pop, unpop, splat, whoosh, tada, nope, TUNES, startTune } from './sound.js?v=7';
+import * as db from './db.js?v=8';
+import { h, confirmDialog, openDialog, toast, checkIcon, arrow } from './ui.js?v=8';
+import { Stage, HOME } from './stage.js?v=8';
+import { Player } from './player.js?v=8';
+import { Voices, recordVoice } from './voice.js?v=8';
+import { STYLES, WordsArt, loadFaces, openingWords, endingWords, plainWords, creditsLength } from './words.js?v=8';
+import { Timeline } from './timeline.js?v=8';
+import { MOVES, SHOTS, VOICES, poseAt, insert, settle, smooth, pathLength, lengthOf, endOf, canFight, isRocket } from './acting.js?v=8';
+import { SETS } from './sets.js?v=8';
+import { WEAPONS } from './parts.js?v=8';
+import { THINGS, ON_WALL } from './things.js?v=8';
+import { STICKER_GROUPS, STICKER_NAMES, isEmoji, stickerSrc } from './stickers.js?v=8';
+import { pictureOf, slider, swatches } from './controls.js?v=8';
+import { getRenderer, setView, snapshot, fit } from './studio.js?v=8';
+import { takePhoto, pickPhoto } from './camera.js?v=8';
+import { pop, unpop, splat, whoosh, tada, nope, TUNES, startTune } from './sound.js?v=8';
 
 const { min, max, hypot, PI } = Math;
 const TABS = [['place', '🏞️', 'Place'], ['char', '🧍', 'People'], ['weapon', '⚔️', 'Weapons'], ['thing', '🌳', 'Things'], ['sticker', '⭐', 'Stickers'], ['words', '🔤', 'Words'], ['act', '🎬', 'Action']];
@@ -256,6 +256,7 @@ export class SceneMaker {
     if (this.data.items.length >= FULL) { toast('This scene is full! Take something away first.'); return null; }
     const e = this.stage.look, n = this.data.items.length;
     const spot = type === 'sticker' ? { x: e.x + ((n % 3) - 1) * 0.9, y: e.y + 0.35, z: e.z + 0.9 } : { y: 0, ...this.freeSpot() };
+    if (more.style === 'rocket') spot.z = max(-5, spot.z - 2);                       // it is tall, so further back
     if (type === 'wall') Object.assign(spot, { x: max(-3.5, min(3.5, e.x - 1.6)), z: -2.6 });
     const item = { id: db.uid(), type, size: 1, turn: 0, tip: 0, ...spot, ...more };
     this.change((s) => s.items.push(item));
@@ -541,7 +542,7 @@ export class SceneMaker {
       const now = poseAt(item, this.t), foot = this.stage.toPicture(new THREE.Vector3(now.x, now.y, now.z));
       g.off = { x: g.start.x - foot.x, y: g.start.y - foot.y };
       g.points = [[now.x, now.y, now.z]];
-      g.high = item.type === 'sticker' || now.y > 0.02;
+      g.high = item.type === 'sticker' || isRocket(item) || now.y > 0.02;             // rocket ships fly, even from the ground
       g.drag = { item, at: g.points[0], turn: now.turn, far: 0 };
     }
     const last = g.points.at(-1), x = p.x - g.off.x, y = p.y - g.off.y;
@@ -552,6 +553,10 @@ export class SceneMaker {
     if (gap < 0.09) return;
     g.points.push(spot);
     g.drag.far += gap;
+    if (isRocket(item)) {                           // the nose follows the finger, a little behind
+      const old = g.drag.nose || [0, 1, 0], k = min(0.5, gap * 1.2), up = 1 - min(1, spot[1] / 1.4), to = old.map((n, i) => n + ((spot[i] - last[i]) / gap * (1 - up) + (i === 1 ? up : 0) - n) * k), long = hypot(...to);
+      if (long > 0.1) g.drag.nose = to.map((n) => n / long);
+    }
     if (item.type === 'char' && hypot(spot[0] - last[0], spot[2] - last[2]) > 0.04) g.drag.turn = Math.atan2(spot[0] - last[0], spot[2] - last[2]);
   }
 
@@ -653,7 +658,7 @@ export class SceneMaker {
       const v = this.stage.views.get(this.bounce.id), t = (this.bounce.t += dt) / 0.45;
       if (v && t < 1) { const s = 1 + Math.sin(t * PI * 2.5) * (1 - t) * 0.16; v.inner.scale.set(1 / Math.sqrt(s) * (v.scale0 ??= v.inner.scale.x), s * v.scale0, 1 / Math.sqrt(s) * v.scale0); } else { if (v?.scale0) v.inner.scale.setScalar(v.scale0); this.bounce = null; }
     }
-    this.showBox(this.pickBox, !(this.acting && (this.player.playing || this.gesture?.drag)) && this.view());
+    this.showBox(this.pickBox, !(this.acting && (this.player.playing || this.gesture?.drag || this.view()?.away)) && this.view());
     this.showBox(this.giveBox, this.gesture?.target && this.view(this.gesture.target));
   }
 
@@ -851,14 +856,14 @@ export class SceneMaker {
     if (!item || item.type === 'wall') return [h('h2', {}, 'Action!'), h('p.tip', {}, items.length ? 'Tap someone. Then drag them to make a path, or pick what they do.' : 'Put some people in your scene first!'),
       h('div.tile-scroll', {}, h('div.tiles', {}, items.map((i) => h('button.tile', { 'aria-label': 'Pick ' + this.nameOf(i), onclick: () => { this.selected = i.id; pop(); this.showPanel(); } }, h('span.tile-face', {}, this.face(i))))))];
     const hold = item.type === 'char' ? this.holdOf(item) : null;
-    const moves = Object.entries(MOVES).filter(([, m]) => !m.who || (m.who === 'char' && item.type === 'char') || (m.who === 'fighter' && (item.type === 'char' || (item.type === 'weapon' && SHOTS[item.style]))));
+    const moves = Object.entries(MOVES).filter(([, m]) => !m.who || (m.who === 'char' && item.type === 'char') || (m.who === 'fighter' && (item.type === 'char' || (item.type === 'weapon' && SHOTS[item.style]))) || (m.who === 'rocket' && isRocket(item)));
     const tap = (id) => {
       if (id === 'grab') this.askGrab();
       else if (id === 'fight' && !canFight(item, hold)) toast('They need a weapon first! Try Grab.');
       else this.addMove(id);
     };
     return [h('h2', {}, item.type === 'char' ? `What does ${this.nameOf(item) === 'this one' ? 'this person' : this.nameOf(item)} do?` : 'What does it do?'),
-      h('p.tip', {}, '👆 Drag them in the picture to make a path!'),
+      h('p.tip', {}, isRocket(item) ? '👆 Drag it through the sky to make it fly!' : '👆 Drag them in the picture to make a path!'),
       h('button.btn.btn-go.photo-btn', { onclick: () => { pop(); this.talk(); } }, '📣 Talk'),
       h('div.tile-scroll', {}, h('div.tiles', {}, moves.map(([id, m]) => this.tile(h('span.tile-face', {}, m.icon), m.label, false, () => tap(id), true)))),
       act && this.actAdjust(item, act)];

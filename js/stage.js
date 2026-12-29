@@ -15,18 +15,18 @@
 // scene was made longer than what happens in it.
 
 import * as THREE from 'three';
-import { Puppet, paintTexture } from './puppet.js?v=7';
-import { buildPart, dispose, WEAPONS } from './parts.js?v=7';
-import { buildWall, buildSticker } from './things.js?v=7';
-import { buildSet } from './sets.js?v=7';
-import { clearAway } from './build.js?v=7';
-import { poseAt, mixAngle, SHOTS, ROUND } from './acting.js?v=7';
-import { getRenderer, studioLight } from './studio.js?v=7';
+import { Puppet, paintTexture } from './puppet.js?v=8';
+import { buildPart, dispose, WEAPONS } from './parts.js?v=8';
+import { buildWall, buildSticker } from './things.js?v=8';
+import { buildSet } from './sets.js?v=8';
+import { clearAway } from './build.js?v=8';
+import { poseAt, mixAngle, isRocket, SHOTS, ROUND } from './acting.js?v=8';
+import { getRenderer, studioLight } from './studio.js?v=8';
 
 const { min, max, sin, cos, PI, hypot, atan2 } = Math;
 export const HOME = { yaw: 0, pitch: 0.09, far: 8.6, x: 0, y: 1.45, z: -0.6 };
 export const FLOOR = { left: -7, right: 7, back: -6.2, front: 4 };
-const _v = new THREE.Vector3(), _box = new THREE.Box3();
+const _v = new THREE.Vector3(), _box = new THREE.Box3(), _spot = new THREE.Vector3(), _up = new THREE.Vector3(), _nose = new THREE.Vector3(), _turn = new THREE.Euler(), _q = new THREE.Quaternion();
 
 export class Stage {
   constructor() {
@@ -160,10 +160,21 @@ export class Stage {
       return;
     }
     h.rotation.set(0, item.turn || 0, tip, 'ZYX');
+    this.seat(v, item);
+    h.position.copy(_spot);
+    if (item.nose) h.quaternion.premultiply(_q.setFromUnitVectors(_up, _nose.set(...item.nose)));
+  }
+
+  /** Works out where something's foot is (_spot). With a nose it turns about its middle. */
+  seat(v, item) {
+    const tip = item.tip || 0;
+    _turn.set(0, item.turn || 0, tip, 'ZYX');
     // Something tipped over lies on the ground, not in it.
     let low = 0;
-    if (tip) for (let i = 0; i < 8; i++) { _v.set(i & 1 ? v.box.max.x : v.box.min.x, i & 2 ? v.box.max.y : v.box.min.y, i & 4 ? v.box.max.z : v.box.min.z).applyEuler(h.rotation); low = min(low, _v.y); }
-    h.position.set(item.x, item.y - low * item.size * 0.86, item.z);
+    if (tip) for (let i = 0; i < 8; i++) { _v.set(i & 1 ? v.box.max.x : v.box.min.x, i & 2 ? v.box.max.y : v.box.min.y, i & 4 ? v.box.max.z : v.box.min.z).applyEuler(_turn); low = min(low, _v.y); }
+    _spot.set(item.x, item.y - low * item.size * 0.86, item.z);
+    _up.set(0, 1, 0).applyEuler(_turn);
+    if (item.nose) { const half = v.box.max.y * item.size / 2; _spot.addScaledVector(_up, half).addScaledVector(_nose.set(...item.nose), -half); }
   }
 
   drop(v) {
@@ -195,7 +206,7 @@ export class Stage {
       if (t == null) { if (v.acting) this.calm(v); continue; }
       v.acting = true;
       const p = poseAt(v.item, t);
-      if (drag?.item === v.item) { [p.x, p.y, p.z] = drag.at; p.turn = drag.turn ?? p.turn; p.walk = 1; p.far = drag.far; p.speed = 2; p.hidden = false; }
+      if (drag?.item === v.item) { [p.x, p.y, p.z] = drag.at; p.turn = drag.turn ?? p.turn; p.walk = 1; p.far = drag.far; p.speed = 2; p.hidden = p.away = false; if (drag.nose) { p.nose = drag.nose; p.burn = 1; } }
       poses.set(v, p);
       if (p.grabbed) taken.push(...p.grabbed);
     }
@@ -213,6 +224,8 @@ export class Stage {
       if (!v.puppet) p.size *= 1 + mouth * 0.09;        // things without a mouth bounce when they talk
       this.stand(v, p);
       v.holder.visible = !p.hidden;
+      v.away = !!p.away;
+      if (isRocket(v.item)) { v.inner.userData.burn = p.burn; if (drag?.item !== v.item) this.exhaust(v, t); }
       if (p.puff != null) this.poof(p, v, p.puff);
       if (!v.puppet) continue;
       const grabbed = (p.grabbed || []).join();
@@ -225,8 +238,9 @@ export class Stage {
 
   /** Back to how it was set up. */
   calm(v) {
-    v.acting = false;
+    v.acting = v.away = false;
     v.holder.visible = true;
+    if (isRocket(v.item)) v.inner.userData.burn = 0;
     if (v.type === 'wall') v.inner.traverse((o) => { if (o.userData.slot) o.visible = true; });
     if (v.puppet) { v.puppet.relax(); if (v.grabbed) { v.grabbed = ''; v.puppet.show({ ...v.data, weapons: this.holdAt(v.item) }); } }
     this.stand(v, v.item);
@@ -253,6 +267,28 @@ export class Stage {
       } else if (shot.boom && s < life + 0.5) {
         const u = (s - life) / 0.5;
         for (let i = 0; i < 9; i++) { const a = i * 2.4, up = (i % 3) - 0.7, r = shot.boom * (0.15 + u * 0.55); this.puff(to[0] + cos(a) * r, max(0.1, to[1] + up * r * 0.7), to[2] + sin(a) * r, shot.boom * 0.3 * (1 - u) * (0.7 + (i % 4) * 0.15), shot.stars ? ['#ffe14d', '#ff8ad8', '#8fe3ff'][i % 3] : ['#ffd23f', '#ff8a1f', '#f2452e'][i % 3], true); }
+      }
+    }
+  }
+
+  /** The smoke behind a rocket ship: a puff for every bit of time its engine was burning, spreading out over the ground when it is low. */
+  exhaust(v, t) {
+    const GAP = 0.08, LIFE = 1.7;
+    let next = null;                                 // where it was one puff later
+    for (let n = Math.floor(t / GAP); n >= 0 && n * GAP > t - LIFE; n--) {
+      const q = poseAt(v.item, n * GAP), age = t - n * GAP, u = age / LIFE, a = n * 2.4, s = q.size;
+      if (q.hidden || q.burn < 0.4) { next = null; continue; }
+      this.seat(v, q);
+      if (q.nose) _up.set(...q.nose);
+      const { x, y, z } = _spot, back = next && (next[0] - x) * _up.x + (next[1] - y) * _up.y + (next[2] - z) * _up.z < -0.01;
+      next = [x, y, z];
+      const hot = age < 0.1, fat = min(s, 1.7) * (0.6 + q.burn * 0.4) * sin(PI * min(1, u * 0.88 + 0.12));
+      if (y < 1.3 * s) for (const side of [0, PI]) {
+        const far = s * (0.35 + (1.5 + (n % 5) * 0.2) * (1 - (1 - u) ** 2)), r = fat * (0.33 + (n % 3) * 0.08);
+        this.puff(x + cos(a + side) * far, r * 0.7 + u * 0.3 * s, z + sin(a + side) * far * 0.8, r, hot ? '#ffb04a' : side ? '#ffffff' : '#e3e8f0', hot);
+      } else if (!hot && !back) for (const side of [0, 1]) {        // a wobbly trail in the air, but not when it comes down tail first
+        const off = (0.1 + u * 0.32) * s * (side ? 1 : -1), low = (0.9 + side * 0.35) * s;
+        this.puff(x - _up.x * low + cos(a) * off, y - _up.y * low + sin(a * 1.7) * off * 0.6 - u * 0.2, z - _up.z * low + sin(a) * off, fat * (0.24 + (n * 3 + side * 2) % 5 * 0.045), side ? '#ffffff' : '#e3e8f0');
       }
     }
   }

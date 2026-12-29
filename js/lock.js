@@ -5,8 +5,8 @@
 // A grown-up picks a second code when the password is made. If the password is
 // forgotten, that code clears it, and every movie stays.
 
-import { h, openDialog, checkIcon } from './ui.js?v=7';
-import { nope, unlock, pop } from './sound.js?v=7';
+import { h, openDialog, checkIcon } from './ui.js?v=8';
+import { nope, unlock, pop } from './sound.js?v=8';
 
 const KEY = 'isaacs-maker-game.lock';
 const OPEN_KEY = 'isaacs-maker-game.unlocked';
