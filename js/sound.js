@@ -94,6 +94,23 @@ const NOISES = {
   poof: () => swish(2400, 300, 0.42, 0.32),
   up: () => tone(260, 0, 0.5, 0.13, 'triangle', 880),
   down: () => tone(880, 0, 0.5, 0.13, 'triangle', 240),
+  // For the games.
+  hit: () => { swish(1400, 400, 0.4, 0.09); tone(210, 0, 0.1, 0.2, 'square', 90); },
+  hurt: () => { tone(420, 0, 0.13, 0.12, 'square', 190); swish(1000, 300, 0.25, 0.08); },
+  ouch: () => { tone(330, 0, 0.24, 0.2, 'sawtooth', 110); tone(160, 0.02, 0.2, 0.2, 'sine', 70); },
+  coin: () => { tone(988, 0, 0.08, 0.12, 'square'); tone(1319, 0.07, 0.28, 0.12, 'square'); },
+  heal: () => [523, 659, 784].forEach((f, i) => tone(f, i * 0.07, 0.25, 0.13, 'triangle')),
+  power: () => [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.055, 0.25, 0.12, 'square')),
+  take: () => { tone(620, 0, 0.09, 0.15, 'triangle', 930); tone(1240, 0.08, 0.2, 0.11, 'triangle'); },
+  chip: () => { swish(1500, 500, 0.32, 0.05); tone(170, 0, 0.06, 0.16, 'square', 90); },
+  crumble: () => { swish(1100, 240, 0.5, 0.18); tone(120, 0, 0.12, 0.2, 'triangle', 60); },
+  put: () => { tone(300, 0, 0.07, 0.22, 'triangle', 170); swish(700, 300, 0.2, 0.05); },
+  splash: () => swish(700, 2200, 0.35, 0.34),
+  fuse: () => swish(5200, 6000, 0.18, 0.5),
+  roar: () => { tone(95, 0, 0.8, 0.3, 'sawtooth', 55); swish(300, 120, 0.5, 0.8); },
+  door: () => { tone(200, 0, 0.12, 0.12, 'square', 320); tone(320, 0.12, 0.1, 0.1, 'square'); },
+  lose: () => [392, 370, 349, 294].forEach((f, i) => tone(f, i * 0.2, 0.3, 0.13, 'triangle')),
+  win: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.12, i === 6 ? 0.9 : 0.2, 0.13, 'square')),
 };
 export const makeNoise = (name) => play(NOISES[name] || (() => {}))();
 
@@ -120,6 +137,19 @@ export function startRoar(kind, dur, s = 0) {
   for (const n of [...hiss, wobble]) { n.start(now); n.stop(now + dur - s + 0.05); }
   hiss[0].onended = () => out.disconnect();
   return { stop() { const t = audio.currentTime; out.gain.cancelScheduledValues(t); out.gain.setTargetAtTime(0, t, 0.05); for (const n of [...hiss, wobble]) try { n.stop(t + 0.3); } catch { /* already over */ } } };
+}
+
+/** A motor that hums while you drive. set(speed 0 to 1) makes it faster. */
+export function startMotor(low = 55) {
+  if (!ready()) return null;
+  const o = audio.createOscillator(), o2 = audio.createOscillator(), f = audio.createBiquadFilter(), g = audio.createGain(), now = audio.currentTime;
+  o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = low; o2.frequency.value = low * 0.5; f.type = 'lowpass'; f.frequency.value = 260;
+  g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.07, now + 0.2);
+  o.connect(f); o2.connect(f); f.connect(g).connect(bus); o.start(); o2.start();
+  return {
+    set(k) { const t = audio.currentTime; o.frequency.setTargetAtTime(low * (1 + k * 1.6), t, 0.1); o2.frequency.setTargetAtTime(low * (0.5 + k * 0.8), t, 0.1); f.frequency.setTargetAtTime(240 + k * 700, t, 0.1); g.gain.setTargetAtTime(0.045 + k * 0.05, t, 0.1); },
+    stop() { const t = audio.currentTime; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.08); o.stop(t + 0.5); o2.stop(t + 0.5); o.onended = () => g.disconnect(); },
+  };
 }
 
 // ---------- music ----------

@@ -1,18 +1,18 @@
 // The character maker: pick a body, stretch it, paint it, and stick things on.
 
 import * as THREE from 'three';
-import * as db from './db.js?v=8';
-import { h, confirmDialog, checkIcon, arrow } from './ui.js?v=8';
-import { BODIES, BODY_ORDER, otherSide } from './bodies.js?v=8';
-import { cubeFromUv, mirrored, toCube } from './shapes.js?v=8';
-import { CATALOG } from './parts.js?v=8';
-import { SUITS, wearSuit } from './suits.js?v=8';
-import { MOUTHS } from './mouths.js?v=8';
-import { pictureOf, slider, swatches, COLORS } from './controls.js?v=8';
-import { Puppet, blankCharacter, blankPaint } from './puppet.js?v=8';
-import { Painter, PATTERNS, STAMPS, stampTexture, hexToRgb } from './paint.js?v=8';
-import { getRenderer, addLights, setView, photograph } from './studio.js?v=8';
-import { pop, unpop, splat, whoosh, tada } from './sound.js?v=8';
+import * as db from './db.js?v=9';
+import { h, confirmDialog, checkIcon, arrow } from './ui.js?v=9';
+import { BODIES, BODY_ORDER, otherSide } from './bodies.js?v=9';
+import { cubeFromUv, mirrored, toCube } from './shapes.js?v=9';
+import { CATALOG } from './parts.js?v=9';
+import { SUITS, wearSuit } from './suits.js?v=9';
+import { MOUTHS } from './mouths.js?v=9';
+import { pictureOf, slider, swatches, COLORS } from './controls.js?v=9';
+import { Puppet, blankCharacter, blankPaint } from './puppet.js?v=9';
+import { Painter, PATTERNS, STAMPS, stampTexture, hexToRgb } from './paint.js?v=9';
+import { emptyOut, getRenderer, addLights, setView, photograph } from './studio.js?v=9';
+import { pop, unpop, splat, whoosh, tada } from './sound.js?v=9';
 
 const TABS = [
   ['body', '🧍', 'Body'], ['size', '📏', 'Size'], ['color', '🎨', 'Color'], ['eye', '👀', 'Eyes'], ['mouth', '👄', 'Mouth'],
@@ -76,8 +76,10 @@ function buildRoom(scene) {
 // ---------- the screen ----------
 
 export class Maker {
-  constructor(movie, cast, { onDone, onBack }) {
+  /** movie: or a game. save: how to save it. home: what the way back is called. bring: gets characters from somewhere else. */
+  constructor(movie, cast, { onDone, onBack, save = db.putMovie, home = 'Back to my movies', bring = null }) {
     this.movie = movie;
+    this.saveMovie = save; this.homeName = home; this.bring = bring;
     this.cast = cast;
     this.onDone = onDone;
     this.onBack = onBack;
@@ -127,6 +129,17 @@ export class Maker {
     await this.choose(c, false);
     this.touch();
     this.showTab('body');
+  }
+
+  /** Copies characters in from another movie or game. */
+  async bringOne() {
+    pop();
+    await this.save();
+    const more = await this.bring(this.movie.id);
+    if (!more?.length) return;
+    this.cast.push(...more);
+    await this.choose(more[0]);
+    tada();
   }
 
   async choose(c, save = true) {
@@ -208,7 +221,7 @@ export class Maker {
       data.picture = await this.portrait(puppet);
       await db.putCharacter(data);
       this.movie.updated = Date.now();
-      await db.putMovie(this.movie);
+      await this.saveMovie(this.movie);
       this.saveNote.hidden = true;
     } catch (e) {
       console.error(e);
@@ -686,7 +699,7 @@ export class Maker {
     } }, checkIcon());
     return h('div.maker', {},
       h('header.maker-top', {},
-        h('button.round', { title: 'Back to my movies', 'aria-label': 'Back to my movies', onclick: async () => { await this.save(); this.onBack(); } }, '🏠'),
+        h('button.round', { title: this.homeName, 'aria-label': this.homeName, onclick: async () => { await this.save(); this.onBack(); } }, '🏠'),
         this.castBox, this.undoBtn, this.redoBtn, done),
       this.saveNote, this.rail, this.panel, this.ring,
       h('footer.maker-bottom', {},
@@ -704,7 +717,7 @@ export class Maker {
       let pic = '🙂';
       if (c.picture) { const url = URL.createObjectURL(c.picture); this.urls.push(url); pic = h('img', { src: url, alt: '' }); }
       return h('button.cast-pic' + (c === this.data ? '.on' : ''), { title: c.name || 'No name yet', 'aria-label': c.name || 'No name yet', onclick: () => { if (c !== this.data) { pop(); this.choose(c); } } }, pic);
-    }), h('button.cast-pic.new', { title: 'Make another character', 'aria-label': 'Make another character', onclick: () => { pop(); this.addCharacter(); } }, '+'));
+    }), h('button.cast-pic.new', { title: 'Make another character', 'aria-label': 'Make another character', onclick: () => { pop(); this.addCharacter(); } }, '+'), ...(this.bring ? [h('button.cast-pic.new', { title: 'Get one from my movies and games', 'aria-label': 'Get one from my movies and games', onclick: () => this.bringOne() }, '📥')] : []));
     this.castBox.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
@@ -815,5 +828,6 @@ export class Maker {
     for (const url of this.urls || []) URL.revokeObjectURL(url);
     for (const s of Object.values(this.stash)) this.forget([s]);
     this.dropPuppet();
+    emptyOut(this.scene);
   }
 }

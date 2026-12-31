@@ -2,10 +2,10 @@
 // Then it is time to make scenes.
 
 import * as THREE from 'three';
-import { h } from './ui.js?v=8';
-import { Puppet } from './puppet.js?v=8';
-import { getRenderer, addLights, setView } from './studio.js?v=8';
-import { pop } from './sound.js?v=8';
+import { h } from './ui.js?v=9';
+import { Puppet } from './puppet.js?v=9';
+import { emptyOut, getRenderer, addLights, setView } from './studio.js?v=9';
+import { pop } from './sound.js?v=9';
 
 function curtain(width, height, folds, color) {
   const geo = new THREE.PlaneGeometry(width, height, folds * 10, 1);
@@ -137,5 +137,5 @@ export class Lineup {
     });
   }
 
-  close() { for (const p of this.puppets || []) p.free(); }
+  close() { for (const p of this.puppets || []) { p.object.removeFromParent(); p.free(); } emptyOut(this.scene); }
 }

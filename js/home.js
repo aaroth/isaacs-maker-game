@@ -1,11 +1,12 @@
-// The front page (movies, TV shows, video games) and the shelf of movies.
+// The front page (movies, TV shows, video games) and the shelf of movies. The
+// shelf of games is in games.js.
 
-import * as db from './db.js?v=8';
-import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=8';
-import { hasPassword, passwordSettings, isLocked } from './lock.js?v=8';
-import { soundOn, setSoundOn, pop, unpop, nope, tada } from './sound.js?v=8';
+import * as db from './db.js?v=9';
+import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=9';
+import { hasPassword, passwordSettings, isLocked } from './lock.js?v=9';
+import { soundOn, setSoundOn, pop, unpop, nope, tada } from './sound.js?v=9';
 
-const POSTERS = ['#e4312b', '#2a62d8', '#2fa84f', '#ff7a1a', '#6a3fd0', '#19b8b0', '#ff4fa0', '#24304a'];
+export const POSTERS = ['#e4312b', '#2a62d8', '#2fa84f', '#ff7a1a', '#6a3fd0', '#19b8b0', '#ff4fa0', '#24304a'];
 
 /** The sign with light bulbs around it. */
 function sign(text) {
@@ -20,13 +21,13 @@ export function homeScreen({ go, relock }) {
   const name = () => { lock.textContent = hasPassword() ? '🔒 Password' : '🔓 Make a password'; };
   name();
   const door = (kind, icon, title, soon) => h('button.door.' + kind + (soon ? '.soon' : ''), {
-    onclick: () => { if (soon) { nope(); toast(`${title} are coming later!`); } else { pop(); go('#/movies'); } },
+    onclick: () => { if (soon) { nope(); toast(`${title} are coming later!`); } else { pop(); go(kind === 'game' ? '#/games' : '#/movies'); } },
   }, h('span.door-icon', {}, icon), h('span.door-title', {}, title), soon && h('span.door-soon', {}, 'Coming soon'));
   return h('div.home', {},
     h('div.corner', {}, lock, sound),
     sign("Isaac's Maker Game"),
     h('p.home-ask', {}, 'What do you want to make?'),
-    h('div.doors', {}, door('movie', '🎬', 'Movies'), door('tv', '📺', 'TV shows', true), door('game', '🎮', 'Video games', true)));
+    h('div.doors', {}, door('movie', '🎬', 'Movies'), door('tv', '📺', 'TV shows', true), door('game', '🎮', 'Video games')));
 }
 
 export async function shelfScreen({ go }) {
@@ -66,12 +67,13 @@ export async function shelfScreen({ go }) {
   return el;
 }
 
-function askTitle(old = '') {
+/** Asks for a name. what: 'movie' or 'game'. */
+export function askTitle(old = '', what = 'movie') {
   return openDialog((close) => {
-    const input = h('input.big-input', { value: old, maxLength: 40, placeholder: 'My movie', 'aria-label': 'Name of the movie', autocomplete: 'off', spellcheck: false, onkeydown: (e) => { if (e.key === 'Enter') ok(); } });
-    const ok = () => close(input.value.trim() || old || 'My movie');
+    const input = h('input.big-input', { value: old, maxLength: 40, placeholder: `My ${what}`, 'aria-label': `Name of the ${what}`, autocomplete: 'off', spellcheck: false, onkeydown: (e) => { if (e.key === 'Enter') ok(); } });
+    const ok = () => close(input.value.trim() || old || `My ${what}`);
     setTimeout(() => input.select(), 80);
-    return h('div.form', {}, h('h2', {}, old ? 'Change the name' : 'What is your movie called?'), input,
+    return h('div.form', {}, h('h2', {}, old ? 'Change the name' : `What is your ${what} called?`), input,
       h('div.confirm-buttons', {}, h('button.btn.btn-soft', { onclick: () => close(null) }, 'Go back'), h('button.btn.btn-go', { onclick: ok }, checkIcon(), 'OK')));
   });
 }

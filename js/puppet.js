@@ -12,11 +12,11 @@
 // `at` is a cube point (see shapes.js), so things stay stuck on whatever the size.
 
 import * as THREE from 'three';
-import { BODIES, kindOf, otherSide } from './bodies.js?v=8';
-import { Surface, buildGeometry, mirrored } from './shapes.js?v=8';
-import { buildPart, dispose, WEAPONS, DECOS } from './parts.js?v=8';
-import { buildMouth, MOUTHS } from './mouths.js?v=8';
-import { buildSuit, dropSuit, suitKey, suitLift, coveredBy, helmetOf, makeBubbles, moveBubbles } from './suits.js?v=8';
+import { BODIES, kindOf, otherSide } from './bodies.js?v=9';
+import { Surface, buildGeometry, mirrored } from './shapes.js?v=9';
+import { buildPart, dispose, WEAPONS, DECOS } from './parts.js?v=9';
+import { buildMouth, MOUTHS } from './mouths.js?v=9';
+import { buildSuit, dropSuit, suitKey, suitLift, coveredBy, helmetOf, makeBubbles, moveBubbles } from './suits.js?v=9';
 
 const { sin, cos, PI, abs, max, min } = Math;
 
@@ -94,7 +94,7 @@ export class Puppet {
     this.wantWalk = false;
     this.stride = 0;
     this.mouthOpen = 0;                    // set by a voice, 0..1
-    this.script = null;                    // in a movie: { walk, stride, act, mouth }, and nothing by itself
+    this.script = null;                    // in a movie or a game: { walk, stride, act, mouth, stance }, and nothing by itself
     this.still = false;                    // holds still while being painted
     this.suit = null;                      // the suit that is on: { key, pieces, breath, regulator }
     this.wet = false;                      // under water, where a breathing helmet makes bubbles
@@ -515,6 +515,23 @@ export class Puppet {
         lean -= 0.12 * kick; talk = max(talk, 0.3 * kick);
       }
     }
+
+    if (act.name === 'punch') {                // one hand forwards, quickly (or both, for a big push)
+      const k = sin(min(1, act.t / act.dur) * PI), side = act.side || 'R';
+      arm[side][0] -= (four ? 0.9 : 1.75) * k; if (act.both) arm[side === 'R' ? 'L' : 'R'][0] -= (four ? 0.9 : 1.75) * k;
+      lean += 0.16 * k; talk = max(talk, 0.4 * k);
+    }
+    const stance = this.script?.stance;
+    if (stance === 'sit') {                    // on a pet, or in a car
+      leg.L = leg.R = -1.4; lift = 0;
+      if (!four) for (const side of ['L', 'R']) if (!this.holding[side]) arm[side][0] -= 0.85;
+    }
+    if (stance === 'soar') {                   // flying: leaning forwards, legs trailing behind
+      const wave = sin(t * 3) * 0.08, k = this.script.soar ?? 1;
+      lean += (four ? 0.15 : 0.85) * k; headX -= (four ? 0 : 0.6) * k; leg.L = 0.25 * k + wave; leg.R = 0.25 * k - wave; lift = wave * 0.4;
+      if (!four) { arm.L[2] += 0.55 * k + 0.5 * (1 - k); arm.R[2] += 0.55 * k + 0.5 * (1 - k); arm.L[0] += this.holding.L ? 0 : 0.5 * k; arm.R[0] += this.holding.R ? 0 : 0.5 * k; }
+    }
+    if (stance === 'hop') { leg.L -= 0.5; leg.R += 0.35; if (!four) { arm.L[2] += this.holding.L ? 0.2 : 0.9; arm.R[2] += this.holding.R ? 0.2 : 0.9; } }
 
     this.hips.position.y = this.layout.hip + lift;
     this.hips.rotation.x = lean; this.hips.rotation.z = sway;

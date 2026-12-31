@@ -1,7 +1,7 @@
 // Plays a scene: keeps the time, and makes the noises and voices at the right moments.
 
-import { noisesOf, lengthOf } from './acting.js?v=8';
-import { makeNoise, startRoar, startTune } from './sound.js?v=8';
+import { noisesOf, lengthOf } from './acting.js?v=9';
+import { makeNoise, startRoar, startTune } from './sound.js?v=9';
 
 const now = () => (window.__maker?.now || (() => performance.now()))();      // tests can bring their own clock
 

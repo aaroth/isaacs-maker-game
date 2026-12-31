@@ -72,7 +72,14 @@ export function fit() {
   view.resize?.(box.w, box.h);
 }
 
+/** Throws away everything in a scene that nobody else uses. */
+export function emptyOut(scene) {
+  scene.traverse((o) => { if (!o.isMesh) return; o.geometry.dispose(); for (const m of [].concat(o.material)) { m.map?.dispose(); m.dispose(); } });
+}
+
 export function setView(next) {
+  // Shadows take a lot of memory on the graphics chip: give it back when a screen goes away.
+  if (view?.scene && view.scene !== next?.scene) view.scene.traverse((o) => { if (o.isLight && o.shadow?.map) { o.shadow.map.dispose(); o.shadow.map = null; } });
   view = next;
   const canvas = document.getElementById('view');
   canvas.hidden = !next;

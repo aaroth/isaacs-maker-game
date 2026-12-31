@@ -2,8 +2,8 @@
 // has a row, with a block for everything they do. Blocks can be dragged to
 // another time, or pulled at the end to last longer.
 
-import { h } from './ui.js?v=8';
-import { MOVES, endOf, lengthOf } from './acting.js?v=8';
+import { h } from './ui.js?v=9';
+import { MOVES, endOf, lengthOf } from './acting.js?v=9';
 
 const FACE = 48, LANE = 32;                         // the picture at the start of a row, and how high a block is
 const { min, max, round, floor } = Math;
