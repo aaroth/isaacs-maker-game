@@ -2,13 +2,13 @@
 // shooting, breaking and putting blocks, power-ups, and getting on things.
 
 import * as THREE from 'three';
-import { Walker } from './walker.js?v=14';
-import { makePuppet, bodyOf, blush } from './mobs.js?v=14';
-import { BLOCKS, TALL, blockAtlas, uvOf } from './blocks.js?v=14';
-import { jobOf, ARMS, isShooter } from './rules.js?v=14';
-import { SHOTS, mixAngle } from './acting.js?v=14';
-import { buildPart, dispose, WEAPONS } from './parts.js?v=14';
-import { makeNoise } from './sound.js?v=14';
+import { Walker } from './walker.js?v=15';
+import { makePuppet, bodyOf, blush } from './mobs.js?v=15';
+import { BLOCKS, TALL, blockAtlas, uvOf } from './blocks.js?v=15';
+import { jobOf, ARMS, isShooter } from './rules.js?v=15';
+import { SHOTS, mixAngle } from './acting.js?v=15';
+import { buildPart, dispose, WEAPONS } from './parts.js?v=15';
+import { makeNoise } from './sound.js?v=15';
 
 const { sin, cos, atan2, hypot, min, max, floor, abs, exp, PI } = Math;
 const clamp = (v, a, b) => max(a, min(b, v));

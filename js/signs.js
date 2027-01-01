@@ -2,10 +2,10 @@
 // on two. The writing is on both sides, and gets smaller until it all fits.
 
 import * as THREE from 'three';
-import { Pile, box, rod, ball, group, texture } from './build.js?v=14';
-import { photograph } from './studio.js?v=14';
-import { h, openDialog, checkIcon } from './ui.js?v=14';
-import { pop } from './sound.js?v=14';
+import { Pile, box, rod, ball, group, texture } from './build.js?v=15';
+import { photograph } from './studio.js?v=15';
+import { h, openDialog, checkIcon } from './ui.js?v=15';
+import { pop } from './sound.js?v=15';
 
 const { PI, sin, cos, min, max, abs, ceil, round } = Math;
 

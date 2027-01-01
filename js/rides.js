@@ -2,10 +2,10 @@
 // who let you ride them.
 
 import * as THREE from 'three';
-import { Walker } from './walker.js?v=14';
-import { buildPart, dispose } from './parts.js?v=14';
-import { BLOCKS } from './blocks.js?v=14';
-import { startMotor, startRoar, makeNoise } from './sound.js?v=14';
+import { Walker } from './walker.js?v=15';
+import { buildPart, dispose } from './parts.js?v=15';
+import { BLOCKS } from './blocks.js?v=15';
+import { startMotor, startRoar, makeNoise } from './sound.js?v=15';
 
 const { sin, cos, max, min, abs, hypot, exp } = Math;
 

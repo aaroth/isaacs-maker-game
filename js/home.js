@@ -2,10 +2,10 @@
 // The shelf of games is in games.js. Books are made in Isaac's Books, which has
 // its own page next to this one (bookmaker/ in the project).
 
-import * as db from './db.js?v=14';
-import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=14';
-import { hasPassword, passwordSettings, isLocked } from './lock.js?v=14';
-import { soundOn, setSoundOn, pop, unpop, nope, tada } from './sound.js?v=14';
+import * as db from './db.js?v=15';
+import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=15';
+import { hasPassword, passwordSettings, isLocked } from './lock.js?v=15';
+import { soundOn, setSoundOn, pop, unpop, nope, tada } from './sound.js?v=15';
 
 export const POSTERS = ['#e4312b', '#2a62d8', '#2fa84f', '#ff7a1a', '#6a3fd0', '#19b8b0', '#ff4fa0', '#24304a'];
 

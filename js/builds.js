@@ -2,7 +2,7 @@
 // Each one knows how big it is, and builds itself with put(x, y, z, block).
 // y = 0 is the first layer on top of the ground. `rnd` is a dice, for trees that are all a bit different.
 
-import { ID } from './blocks.js?v=14';
+import { ID } from './blocks.js?v=15';
 
 const { floor, abs, hypot, min, round } = Math;
 

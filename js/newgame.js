@@ -1,20 +1,21 @@
 // What the game machine does inside: it makes up characters, and makes whole new
-// games out of a hero, bad guys, places and a way to win. Every game it makes can
+// journeys (see journey.js) and games out of a hero, bad guys, places and a way to win. Every game it makes can
 // be won: what you need to reach is always somewhere you can walk to.
 
-import * as db from './db.js?v=14';
-import { Puppet, blankCharacter } from './puppet.js?v=14';
-import { kindOf } from './bodies.js?v=14';
-import { COLORS } from './controls.js?v=14';
-import { POSTERS } from './home.js?v=14';
-import { photograph } from './studio.js?v=14';
-import { LANDS, makeLevel, makeIsland } from './lands.js?v=14';
-import { World } from './world.js?v=14';
-import { BLOCKS, ID, SOLID, LIQUID } from './blocks.js?v=14';
-import { GOODIES } from './goodies.js?v=14';
-import { jobOf, setJob } from './rules.js?v=14';
-import { dice } from './build.js?v=14';
-import { bodyOf } from './mobs.js?v=14';
+import * as db from './db.js?v=15';
+import { Puppet, blankCharacter } from './puppet.js?v=15';
+import { kindOf } from './bodies.js?v=15';
+import { COLORS } from './controls.js?v=15';
+import { POSTERS } from './home.js?v=15';
+import { photograph } from './studio.js?v=15';
+import { LANDS, makeLevel, makeIsland } from './lands.js?v=15';
+import { ENDS, LONGS, makeJourney } from './journey.js?v=15';
+import { World } from './world.js?v=15';
+import { BLOCKS, ID, SOLID, LIQUID } from './blocks.js?v=15';
+import { GOODIES } from './goodies.js?v=15';
+import { jobOf, setJob } from './rules.js?v=15';
+import { dice } from './build.js?v=15';
+import { bodyOf } from './mobs.js?v=15';
 
 const { floor, ceil, max, min, abs, hypot, atan2, round, PI } = Math;
 export const luck = () => dice(floor(Math.random() * 2 ** 31));
@@ -101,9 +102,27 @@ export function titleFor({ hero, bads = [], lands = [], win }, not = [], rnd = l
   if (foe) list.push(`${own(foe)} ${place}`, `Attack of ${foe}`, `Stop ${foe}!`, `Look Out for ${foe}!`);
   if (who && foe) list.push(`${who} vs ${foe}`, `${who} vs ${foe}`);
   if (win === 'all') list.push('The Coin Hunt', `Coins ${['space', 'island', 'volcano'].includes(land) ? 'on' : 'in'} the ${place}`);
+  return newTitle(list, not, rnd);
+}
+/** One of the names from the list that isn't used yet, or else one with a number. */
+function newTitle(list, not, rnd) {
   const free = list.filter((t) => !not.includes(t) && t.length <= 40), t = rnd.pick(free.length ? free : list);
   if (!not.includes(t)) return t;
   for (let n = 2; ; n++) if (!not.includes(`${t} ${n}`)) return `${t} ${n}`;
+}
+const TRAILS = {
+  peak: ['The Trail to the Top', 'The Big Mountain Hike', 'Up, Up, Up!', 'To the Top of the World'], cave: ['The Treasure Trail', 'The Trail to the Treasure Cave', 'The Gold at the End', 'Hike to the Treasure'],
+  lake: ['The Trail to Lake Camp', 'The Long Walk to the Lake', 'Over the Hills to the Lake', 'The Lake Camp Hike'], temple: ['The Trail to the Secret Temple', 'The Lost Temple', 'Secret of the Old Temple', 'The Temple Hike'],
+  surprise: ['The Mystery Trail', 'Where Does It Go?', 'The Trail of Surprises', 'Nobody Knows the Way'],
+};
+/** Thinks up a name for a journey. */
+export function trailTitle({ hero, pals = [], bads = [], end }, not = [], rnd = luck()) {
+  const who = hero?.name, pal = pals[0]?.name, foe = rnd.pick(bads)?.name, own = (n) => n + (/s$/.test(n) ? '’' : '’s');
+  const list = [...TRAILS[end] || TRAILS.surprise];
+  if (who) list.push(`${own(who)} Big Hike`, `${who} Goes Hiking`);
+  if (who && pal) list.push(`${who} and ${pal} Go Hiking`);
+  if (foe) list.push(`Hike Past ${foe}!`);
+  return newTitle(list, not, rnd);
 }
 
 // ---------- where you can walk ----------
@@ -217,6 +236,20 @@ const GOALS = { boss: 'Beat the boss!', flag: 'Get to the flag!', all: 'Find all
 export const MOST_LANDS = 5;
 const breathe = () => new Promise((r) => setTimeout(r, 0));
 
+/** Copies of the characters for a new game, each with its job. size: how big the hero is. */
+function gather(id, { hero, pals, bads }, now) {
+  const cast = [[hero, 'hero'], ...pals.map((c) => [c, 'pal']), ...bads.map((c) => [c, 'bad'])].map(([c, role], i) => {
+    const copy = { ...structuredClone(c), id: db.uid() + i, movieId: id, created: now + i };
+    setJob(copy, role === 'pal' && !c.job?.pal ? { how: 'pet' } : {}, role);
+    return copy;
+  });
+  const p = new Puppet();
+  p.show(cast[0]);
+  const size = bodyOf(p, 1);
+  p.free();
+  return { cast, size };
+}
+
 /**
  * Makes a whole game: { game, cast, levels, saves }, ready to play. Nothing is saved yet.
  * hero, bads, pals: characters, which are copied. lands: keys of LANDS, or just 'island'.
@@ -224,15 +257,7 @@ const breathe = () => new Promise((r) => setTimeout(r, 0));
  */
 export async function buildGame({ title, hero, bads = [], pals = [], lands, win, skies = [], color, rnd = luck() }) {
   const now = Date.now(), id = db.uid(), world = lands[0] === 'island';
-  const cast = [[hero, 'hero'], ...pals.map((c) => [c, 'pal']), ...bads.map((c) => [c, 'bad'])].map(([c, role], i) => {
-    const copy = { ...structuredClone(c), id: db.uid() + i, movieId: id, created: now + i };
-    setJob(copy, role === 'pal' && !c.job?.pal ? { how: 'pet' } : {}, role);
-    return copy;
-  });
-  const levels = [], p = new Puppet();
-  p.show(cast[0]);
-  const size = bodyOf(p, 1);
-  p.free();
+  const { cast, size } = gather(id, { hero, pals, bads }, now), levels = [];
   for (const [i, land] of lands.entries()) {
     await breathe();
     const seed = floor(rnd() * 1e9), level = land === 'island' ? makeIsland({ cast, movieId: id, seed }) : makeLevel(land, { size: lands.length > 1 ? 'small' : 'medium', cast, movieId: id, order: i, seed }), way = [].concat(win)[i] || [].concat(win)[0];
@@ -242,20 +267,35 @@ export async function buildGame({ title, hero, bads = [], pals = [], lands, win,
   const game = { id, title, color: color || rnd.pick(POSTERS), created: now, updated: now, kind: world ? 'world' : 'levels', ...(world ? { land: 'island' } : {}), creative: false, heroId: cast[0].id, made: true };
   return { game, cast, levels, saves: [] };
 }
+/**
+ * Makes a journey, like buildGame makes a game. end: a key of ENDS, or 'surprise'. long: a key of LONGS.
+ */
+export async function buildJourney({ title, hero, bads = [], pals = [], end, long, color, rnd = luck() }) {
+  const now = Date.now(), id = db.uid(), { cast, size } = gather(id, { hero, pals, bads }, now), secret = end === 'surprise';
+  await breathe();
+  const level = makeJourney({ end, long, cast, movieId: id, body: size, title, goal: secret ? 'Where does it go?' : 'Follow the trail!' }, rnd);
+  if (secret) level.journey.secret = true;
+  const game = { id, title, color: color || rnd.pick(POSTERS), created: now, updated: now, kind: 'levels', journey: true, creative: false, heroId: cast[0].id, made: true };
+  return { game, cast, levels: [level], saves: [] };
+}
 /** Puts a new game on the shelf. */
 export async function keepGame({ game, cast, levels }) {
   try { await Promise.all([...cast.map(db.putCharacter), ...levels.map(db.putLevel)]); await db.putGame(game); } catch (e) { await db.deleteGame(game.id).catch(() => {}); throw e; }
   db.keepForever();
 }
 
-/** A game nobody thought of: a plan for buildGame. mine: characters to choose from. */
+/** A game or a journey nobody thought of: a plan for buildGame or buildJourney (then it has an end). mine: characters to choose from. */
 export async function surprise({ mine = [], titles = [], rnd = luck() } = {}) {
   const role = (r) => mine.filter((c) => c.job?.role === r), taken = mine.map((c) => c.name), make = async (r) => { const c = await invent(r, { rnd, taken }); taken.push(c.name); return c; };
   const heroes = role('hero').length && rnd() < 0.75 ? role('hero') : mine, hero = heroes.length && rnd() < 0.75 ? rnd.pick(heroes) : await make('hero');
-  const bads = [], foes = role('bad').filter((c) => c !== hero);
+  const hike = rnd() < 0.3, bads = [], foes = role('bad').filter((c) => c !== hero);
   for (let i = 1 + floor(rnd() * 3); i > 1; i--) { const c = foes.length && rnd() < 0.6 ? foes.splice(floor(rnd() * foes.length), 1)[0] : await make('bad'); bads.push(c); }
   bads.splice(floor(rnd() * (bads.length + 1)), 0, await make('bad'));
   const friends = role('pal').filter((c) => c !== hero), pals = rnd() < 0.85 ? [friends.length && rnd() < 0.5 ? rnd.pick(friends) : await make('pal')] : [];
+  if (hike) {
+    const ends = Object.keys(ENDS), trail = { hero, bads: rnd() < 0.5 ? bads : [], pals, end: rnd.pick([...ends, ...ends, 'surprise']), long: rnd.pick(Object.keys(LONGS).slice(0, 2)), rnd };
+    return { ...trail, title: trailTitle(trail, titles, rnd) };
+  }
   const all = Object.keys(LANDS).filter((k) => k !== 'field' && k !== 'sky'), lands = [];
   if (rnd() < 0.08) lands.push('island'); else for (let n = 1 + floor(rnd() * 3); n > 0; n--) lands.push(...all.splice(floor(rnd() * all.length), 1));
   const win = lands.map(() => { const q = rnd(); return q < 0.45 ? 'boss' : q < 0.75 ? 'flag' : 'all'; });

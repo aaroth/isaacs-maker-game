@@ -3,8 +3,8 @@
 // in arcade.js, and how it makes games is in newgame.js.
 
 import * as THREE from 'three';
-import { Pile, box, rod, ball, group, texture } from './build.js?v=14';
-import { photograph } from './studio.js?v=14';
+import { Pile, box, rod, ball, group, texture } from './build.js?v=15';
+import { photograph } from './studio.js?v=15';
 
 const { floor, sin } = Math;
 export const MACHINE_COLOR = '#6a3fd0';

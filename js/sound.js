@@ -105,6 +105,7 @@ const NOISES = {
   chip: () => { swish(1500, 500, 0.32, 0.05); tone(170, 0, 0.06, 0.16, 'square', 90); },
   crumble: () => { swish(1100, 240, 0.5, 0.18); tone(120, 0, 0.12, 0.2, 'triangle', 60); },
   put: () => { tone(300, 0, 0.07, 0.22, 'triangle', 170); swish(700, 300, 0.2, 0.05); },
+  snap: () => { swish(5200, 2200, 0.3, 0.06); tone(1320, 0.07, 0.1, 0.07, 'triangle'); tone(1760, 0.14, 0.22, 0.08, 'triangle'); },       // a picture for the hiking book
   tap: () => { tone(380, 0, 0.05, 0.07, 'triangle', 210); swish(1300, 500, 0.1, 0.04); },       // a friend's hammer
   splash: () => swish(700, 2200, 0.35, 0.34),
   fuse: () => swish(5200, 6000, 0.18, 0.5),
@@ -163,12 +164,17 @@ export const TUNES = {
   space: { icon: '🪐', label: 'Space', beat: 0.2, wave: 'sine', lead: 'C4 G4 C5 E5 G5 E5 C5 G4 A3 E4 A4 C5 E5 C5 A4 E4 F3 C4 F4 A4 C5 A4 F4 C4 G3 D4 G4 B4 D5 B4 G4 D4', bass: 'C2 . . . . . . . A2 . . . . . . . F2 . . . . . . . G2 . . . . . . .' },
   battle: { icon: '⚔️', label: 'Battle', beat: 0.14, wave: 'sawtooth', lead: 'E4 . E4 G4 . E4 A4 . B4 . A4 G4 . E4 D4 . E4 . E4 G4 . E4 D5 . B4 . A4 G4 . A4 B4 .', bass: 'E2 E2 . E2 E2 . E2 . C3 C3 . C3 D3 . D3 . E2 E2 . E2 E2 . E2 . G2 G2 . G2 B2 . B2 .' },
 };
+// For journeys: one to walk to, and a quiet one for when the stars are out.
+const WALKS = {
+  trail: { beat: 0.19, wave: 'triangle', lead: 'G4 . C5 . C5 D5 E5 . C5 . G4 . . . G4 . A4 . C5 . C5 B4 A4 . G4 . . . . . G4 . C5 . C5 D5 E5 . G5 . E5 . . . E5 . D5 . E5 D5 B4 . D5 . B4 . C5 . . . . . . .', bass: 'C3 . G3 . C3 . G3 . C3 . G3 . C3 . G3 . F3 . C4 . F3 . C4 . C3 . G3 . C3 . G3 . C3 . G3 . C3 . G3 . E3 . G3 . A2 . E3 . G2 . D3 . G2 . D3 . C3 . G3 . C3 . . .' },
+  stars: { beat: 0.34, wave: 'sine', lead: 'E5 . . G5 . . C5 . . . . . D5 . . F5 . . A4 . . . . . C5 . . E5 . . G4 . . A4 . . B4 . . D5 . . C5 . . . . .', bass: 'C3 . G3 . C4 . A2 . E3 . A3 . D3 . A3 . D4 . F2 . C3 . F3 . A2 . E3 . A3 . E2 . B2 . E3 . G2 . D3 . G3 . C3 . G3 . C4 .' },
+};
 const NAMES = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const pitch = (n) => 440 * 2 ** ((NAMES[n[0]] + (n[1] === '#' ? 1 : 0) + 12 * (Number(n.at(-1)) + 1) - 69) / 12);
 
 /** Plays a tune again and again, starting s seconds into it. Call more(s) often; stop() fades it out. */
 export function startTune(name, s = 0) {
-  const tune = TUNES[name];
+  const tune = TUNES[name] || WALKS[name];
   if (!tune || !ready()) return null;
   const out = audio.createGain(), lead = tune.lead.split(' '), bass = tune.bass.split(' '), zero = audio.currentTime + 0.05 - s;
   out.gain.value = 1;

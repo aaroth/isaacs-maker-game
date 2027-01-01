@@ -2,16 +2,16 @@
 // One is the hero, and the others are bad guys or friends.
 
 import * as THREE from 'three';
-import * as db from './db.js?v=14';
-import { h, checkIcon, toast } from './ui.js?v=14';
-import { Puppet } from './puppet.js?v=14';
-import { emptyOut, getRenderer, addLights, setView } from './studio.js?v=14';
-import { slider } from './controls.js?v=14';
-import { flip } from './games.js?v=14';
-import { BUILDS } from './builds.js?v=14';
-import { MAKES } from './crew.js?v=14';
-import { ROLES, HOWS, FRIENDS, jobOf, setJob, giveJobs } from './rules.js?v=14';
-import { pop, tada, nope } from './sound.js?v=14';
+import * as db from './db.js?v=15';
+import { h, checkIcon, toast } from './ui.js?v=15';
+import { Puppet } from './puppet.js?v=15';
+import { emptyOut, getRenderer, addLights, setView } from './studio.js?v=15';
+import { slider } from './controls.js?v=15';
+import { flip } from './games.js?v=15';
+import { BUILDS } from './builds.js?v=15';
+import { MAKES } from './crew.js?v=15';
+import { ROLES, HOWS, FRIENDS, jobOf, setJob, giveJobs } from './rules.js?v=15';
+import { pop, tada, nope } from './sound.js?v=15';
 
 const LOOKS = { hero: ['#8fd0f5', '#63b34a'], bad: ['#8a6fc0', '#4d4560'], pal: ['#ffe3a1', '#7cc85a'] };
 const SPEEDS = ['🐢', '🐇', 0.5, 1.8];

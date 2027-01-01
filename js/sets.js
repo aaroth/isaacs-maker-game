@@ -8,9 +8,9 @@
 //   turn = how far round the camera may go, far = how far away.
 
 import * as THREE from 'three';
-import { museum, museumInside, house, houseInside, library, libraryInside } from './buildings.js?v=14';
-import { jail, jailInside } from './jails.js?v=14';
-import { dice, ball, box, rod, cone, ring, spun, tube, flat, lumpy, Pile, canvas, texture, speckle, ground, sky, clouds, clock, sway, many, shining, glow, group, at, rug, flag, flame, stonework, planks, room, picture, arch } from './build.js?v=14';
+import { museum, museumInside, house, houseInside, library, libraryInside } from './buildings.js?v=15';
+import { jail, jailInside } from './jails.js?v=15';
+import { dice, ball, box, rod, cone, ring, spun, tube, flat, lumpy, Pile, canvas, texture, speckle, ground, sky, clouds, clock, sway, many, shining, glow, group, at, rug, flag, flame, stonework, planks, room, picture, arch } from './build.js?v=15';
 
 const { PI, sin, cos, abs, max, min } = Math;
 

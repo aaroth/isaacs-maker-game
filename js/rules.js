@@ -1,7 +1,7 @@
 // The rules of the games: what each job can do, how strong every weapon is, and
 // the settings a new game, level, hero, bad guy or friend starts with.
 
-import { SHOTS } from './acting.js?v=14';
+import { SHOTS } from './acting.js?v=15';
 
 // ---------- jobs ----------
 

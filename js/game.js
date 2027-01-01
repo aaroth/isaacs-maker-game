@@ -7,25 +7,28 @@
 //     start: { x, y, z, turn }, win: { flag, boss, all }, picture,
 //     things: [{ id, type, x, y, z, turn, size?, color?, ... }] }
 // type: char { char, boss, how }, weapon { style }, goodie { style }, flag, thing { style }, mover { w, d, by: [x, y, z], secs },
-// sign { text, big }, machine (makes new games, see arcade.js)
+// sign { text, big }, machine (makes new games, see arcade.js), critter { style } and sight { style } (to spot on a journey)
+// A level with journey: {...} is a long hike: see journey.js and trek.js.
 // x and z are the middle of the thing, y is the bottom.
 
 import * as THREE from 'three';
-import { World, lighting } from './world.js?v=14';
-import { BLOCKS, ID, SOLID, LIQUID, tilePicture } from './blocks.js?v=14';
-import { hangSky } from './skies.js?v=14';
-import { Effects, shotMesh } from './fx.js?v=14';
-import { GoodieField, GOODIES, finishFlag, mover } from './goodies.js?v=14';
-import { Hero } from './hero.js?v=14';
-import { Mob, blush } from './mobs.js?v=14';
-import { Crew } from './crew.js?v=14';
-import { Vehicle, Mount, isVehicle } from './rides.js?v=14';
-import { placeSign, signBoxes, signSpot } from './signs.js?v=14';
-import { placeMachine, REACH } from './machine.js?v=14';
-import { buildPart, dispose } from './parts.js?v=14';
-import { paintTexture } from './puppet.js?v=14';
-import { POWERS, armName, jobOf } from './rules.js?v=14';
-import { makeNoise } from './sound.js?v=14';
+import { World, lighting } from './world.js?v=15';
+import { BLOCKS, ID, SOLID, LIQUID, tilePicture } from './blocks.js?v=15';
+import { hangSky } from './skies.js?v=15';
+import { Effects, shotMesh } from './fx.js?v=15';
+import { GoodieField, GOODIES, finishFlag, mover } from './goodies.js?v=15';
+import { Hero } from './hero.js?v=15';
+import { Mob, blush } from './mobs.js?v=15';
+import { Crew } from './crew.js?v=15';
+import { Vehicle, Mount, isVehicle } from './rides.js?v=15';
+import { placeSign, signBoxes, signSpot } from './signs.js?v=15';
+import { placeMachine, REACH } from './machine.js?v=15';
+import { buildPart, dispose } from './parts.js?v=15';
+import { paintTexture } from './puppet.js?v=15';
+import { POWERS, armName, jobOf } from './rules.js?v=15';
+import { Critter } from './critters.js?v=15';
+import { Trek } from './trek.js?v=15';
+import { makeNoise } from './sound.js?v=15';
 
 const { sin, cos, hypot, min, max, floor, abs, random, ceil } = Math;
 
@@ -79,33 +82,46 @@ export class Game {
     this.state = 'on';                                    // on, lost or won
     this.time = 0; this.view = view; this.smash = level.smash !== false;
     this.world = World.unpack(level.blocks, level.w, level.h, level.d);
-    this.far = open ? 74 : 88;
+    this.far = level.journey ? 92 : open ? 74 : 88;
     this.sky = hangSky(this.scene, level.sky, this.far);
     this.scene.add(this.world.object);
     if (level.sea) this.scene.add(this.sea = wideSea(level));
     this.fx = new Effects(this.scene, this.world);
     this.goodies = new GoodieField(this.scene);
-    this.mobs = []; this.shots = []; this.movers = []; this.props = []; this.signs = []; this.arms = []; this.vehicles = []; this.fuses = []; this.flags = []; this.gone = []; this.later = [];
+    this.mobs = []; this.shots = []; this.movers = []; this.props = []; this.signs = []; this.arms = []; this.vehicles = []; this.fuses = []; this.flags = []; this.critters = []; this.gone = []; this.later = [];
     this.team = [];                                       // pets that are coming with you, three at most
     this.gotten = new Set(save?.gotten || []);            // what has been picked up or beaten, by id
     const data = cast.find((c) => c.id === hero) || cast.find((c) => jobOf(c).role === 'hero') || cast[0];
-    this.hero = new Hero(this, data, save?.at || level.start);
+    this.hero = new Hero(this, data, this.whereFrom(save));
     this.hero.view = view;
     for (const t of level.things) this.place(t);
     this.crew = new Crew(this, save?.crew);               // the work of friends who build and fix things
     if (save) this.restore(save);
+    this.trek = level.journey ? new Trek(this, save?.trek) : null;
     if (carry) { carry.slots.forEach((s, i) => { this.hero.slots[i] = s ? { ...s } : null; }); this.hero.coins = carry.coins; this.hero.hold(); }
     this.total = this.goodies.list.filter((g) => GOODIES[g.kind].count && g.id).length + (this.gotten.size ? level.things.filter((t) => t.type === 'goodie' && GOODIES[t.style]?.count && this.gotten.has(t.id)).length : 0);
     this.found = this.total - this.goodies.list.filter((g) => GOODIES[g.kind].count && g.id).length;
     this.bosses = this.mobs.filter((m) => m.boss);
     this.wants = { flag: !!level.win?.flag && this.flags.length > 0, boss: !!level.win?.boss && level.things.some((t) => t.type === 'char' && t.boss), all: !!level.win?.all && this.total > 0 };
-    if (creative && !save && !carry) ['grass', 'planks', 'brick', 'glass', 'red', 'blue', 'lamp'].forEach((k) => this.hero.take({ kind: 'block', id: ID[k], n: 1 }));
+    if (creative && !save?.at && !carry) ['grass', 'planks', 'brick', 'glass', 'red', 'blue', 'lamp'].forEach((k) => this.hero.take({ kind: 'block', id: ID[k], n: 1 }));
   }
 
   /** Works out the light and draws the whole world. */
   prepare() { this.world.relight(); this.world.box = null; this.world.refresh(); this.update(0.016, IDLE); }
 
+  /** Where the hero starts. The blocks of a journey are as new every time, so look whether there is still room. */
+  whereFrom(save) {
+    const { level, world } = this, at = save?.at;
+    if (!at) return level.start;
+    if (!level.journey) return at;
+    const x = floor(at.x), y = floor(at.y + 0.05), z = floor(at.z), low = world.top(at.x, at.z, at.y + 0.3);
+    if (!SOLID[world.at(x, y, z)] && !SOLID[world.at(x, y + 1, z)] && low >= 0 && at.y - low < 4) return at;
+    const c = level.journey.camps[save.trek?.camp];
+    return c ? { x: c.x, y: c.y, z: c.z, turn: c.turn } : level.start;
+  }
+
   place(t) {
+    if (t.type === 'critter') { this.critters.push(new Critter(this, t)); return; }
     if (t.type === 'char') {
       const c = this.cast.find((o) => o.id === t.char);
       if (!c || this.gotten.has(t.id)) return;
@@ -141,11 +157,14 @@ export class Game {
     for (const l of this.later) l.wait -= dt;
     for (const l of this.later.filter((o) => o.wait <= 0)) l.go();
     this.later = this.later.filter((o) => o.wait > 0);
+    for (const c of this.critters) c.update(dt);
+    this.trek?.update(dt);
     this.goodies.update(dt, this.hero);
     for (const p of this.props) p.object.traverse((o) => o.userData.tick?.(this.time));
     for (const f of this.flags) f.object.tick(this.time);
     const list = this.mobs.filter((m) => m.object.visible).map((m) => ({ x: m.x, y: m.y, z: m.z, r: m.walker.r }));
     if (this.hero.object.visible && !this.hero.ride) list.push({ x: this.hero.x, y: this.hero.y, z: this.hero.z, r: this.hero.walker.r });
+    for (const c of this.critters) if (c.object.visible && c.def.move !== 'swim') list.push({ x: c.x, y: c.y, z: c.z, r: c.def.tall * c.size * 0.26 });
     for (const v of this.vehicles) list.push({ x: v.x, y: v.y, z: v.z, r: v.walker.r * 1.15 });
     this.fx.shadows(list);
     this.fx.update(dt);
@@ -268,12 +287,18 @@ export class Game {
   }
   /** Open world: out of hearts brings you back to the start, with everything you have. */
   comeBack() {
-    const h = this.hero, s = this.level.start;
+    const s = this.level.start;
+    this.backTo(s);
+    this.tell('back'); this.changed();
+  }
+  /** On a journey: back to the last camp. */
+  toCamp() { if (this.hero.ride) this.hero.getOff(); this.backTo(this.trek.home); this.hero.yaw = this.hero.turn = this.trek.home.turn || 0; this.trek.find(); this.changed(); }
+  backTo(s) {
+    const h = this.hero;
     h.hearts = h.most; h.walker.place(s.x, s.y, s.z); h.safe = { ...s }; h.sore = 2; h.flying = false;
     this.state = 'on';
     for (const m of this.mobs) m.angry = 0;
     this.fx.poof(s.x, s.y + 0.8, s.z, 1.2);
-    this.tell('back'); this.changed();
   }
 
   mobBeaten(m, fell) {
@@ -460,8 +485,8 @@ export class Game {
   snapshot() {
     const h = this.hero, at = h.ride ? h.safe : { x: h.x, y: h.y, z: h.z };
     // Bad guys and power-ups come back after a while, so they aren't remembered.
-    const back = new Set(this.level.things.filter((t) => (t.type === 'char' && !t.boss) || (t.type === 'goodie' && !GOODIES[t.style]?.count && t.style !== 'heart')).map((t) => t.id));
-    return { at: { ...at, turn: h.yaw }, hearts: h.hearts || h.most, coins: h.coins, slots: h.slots.map((o) => (o ? { ...o } : null)), slot: h.slot, gotten: [...this.gotten].filter((id) => !back.has(id)), won: !!this.wonAlready, hero: h.data.id, crew: this.crew.snapshot() };
+    const back = new Set(this.trek ? [] : this.level.things.filter((t) => (t.type === 'char' && !t.boss) || (t.type === 'goodie' && !GOODIES[t.style]?.count && t.style !== 'heart')).map((t) => t.id));
+    return { at: { ...at, turn: h.yaw }, hearts: h.hearts || h.most, coins: h.coins, slots: h.slots.map((o) => (o ? { ...o } : null)), slot: h.slot, gotten: [...this.gotten].filter((id) => !back.has(id)), won: !!this.wonAlready, hero: h.data.id, crew: this.crew.snapshot(), ...(this.trek ? { trek: this.trek.snapshot() } : {}) };
   }
   restore(s) {
     const h = this.hero;
@@ -472,7 +497,7 @@ export class Game {
   }
 
   free() {
-    for (const o of [...this.mobs, ...this.gone, ...this.vehicles, this.hero]) o.free();
+    for (const o of [...this.mobs, ...this.gone, ...this.vehicles, ...this.critters, this.hero]) o.free();
     for (const s of this.signs) s.object.userData.map.dispose();
     for (const o of [...this.props, ...this.signs, ...this.arms, ...this.flags, ...this.movers]) { dispose(o.object); o.object.removeFromParent(); }
     for (const s of this.shots) s.mesh.removeFromParent();

@@ -1,26 +1,30 @@
 // Playing a game: the title card (first or third person?), hearts and coins on
 // the screen, the bag, pausing, winning and losing, and going on to the next level.
 // At a game machine another game can be played inside this one, which waits.
+// A journey (see journey.js) remembers how far you got, and has a hiking book.
 
 import * as THREE from 'three';
-import * as db from './db.js?v=14';
-import { h, toast } from './ui.js?v=14';
-import { setView } from './studio.js?v=14';
-import { Game, loadPaints, freePaints, IDLE } from './game.js?v=14';
-import { Pad } from './pad.js?v=14';
-import { SIGN_COLOR, inkOn } from './signs.js?v=14';
-import { BLOCKS, GROUPS, blocksIn, blockIcon } from './blocks.js?v=14';
-import { SKIES } from './skies.js?v=14';
-import { GOODIES, goodiePicture } from './goodies.js?v=14';
-import { WEAPONS } from './parts.js?v=14';
-import { pictureOf } from './controls.js?v=14';
-import { flip } from './games.js?v=14';
-import { Arcade, askKeep } from './arcade.js?v=14';
-import { jobOf, POWERS, WINS, armName, isShooter } from './rules.js?v=14';
-import { pop, tada, applause, startTune, soundOn, setSoundOn, makeNoise } from './sound.js?v=14';
+import * as db from './db.js?v=15';
+import { h, toast } from './ui.js?v=15';
+import { setView } from './studio.js?v=15';
+import { Game, loadPaints, freePaints, IDLE } from './game.js?v=15';
+import { Pad } from './pad.js?v=15';
+import { SIGN_COLOR, inkOn } from './signs.js?v=15';
+import { BLOCKS, GROUPS, blocksIn, blockIcon } from './blocks.js?v=15';
+import { SKIES } from './skies.js?v=15';
+import { GOODIES, goodiePicture } from './goodies.js?v=15';
+import { WEAPONS } from './parts.js?v=15';
+import { pictureOf } from './controls.js?v=15';
+import { flip } from './games.js?v=15';
+import { Arcade, askKeep } from './arcade.js?v=15';
+import { ENDS } from './journey.js?v=15';
+import { spotLabel } from './trek.js?v=15';
+import { jobOf, POWERS, WINS, armName, isShooter } from './rules.js?v=15';
+import { pop, tada, applause, startTune, soundOn, setSoundOn, makeNoise } from './sound.js?v=15';
 
 const { min, max, hypot, sin, cos, ceil } = Math;
 const KEYS = [['⬆️⬇️⬅️➡️', 'walk and turn'], ['W A S D', 'walk'], ['Space', 'jump'], ['F', 'hit or smash'], ['G', 'put a block'], ['E', 'get on, get off'], ['1 – 9', 'pick what to hold'], ['B', 'bag'], ['V', 'change the view'], ['P', 'pause']];
+const BOOK_KEY = ['H', 'hiking book'];
 const itemPicture = (item) => (item.kind === 'block' ? blockIcon(item.id) : pictureOf('weapon', item.style));
 
 export class Play {
@@ -42,7 +46,7 @@ export class Play {
     this.element = this.buildScreen();
     this.onKey = (e) => {
       if (e.repeat || e.target.closest?.('input')) return;
-      if (this.mode === 'paused' && ['KeyP', 'Escape'].includes(e.code) && performance.now() - this.pausedAt > 250) { e.preventDefault(); this.resume(); } else if (this.mode === 'bag' && ['KeyB', 'KeyP', 'Escape'].includes(e.code)) { e.preventDefault(); this.resume(); } else if (this.mode === 'machine' && e.code === 'Escape') { e.preventDefault(); this.arcade?.back(); }
+      if (this.mode === 'paused' && ['KeyP', 'Escape'].includes(e.code) && performance.now() - this.pausedAt > 250) { e.preventDefault(); this.resume(); } else if (this.mode === 'bag' && ['KeyB', 'KeyH', 'KeyP', 'Escape'].includes(e.code)) { e.preventDefault(); this.resume(); } else if (this.mode === 'machine' && e.code === 'Escape') { e.preventDefault(); this.arcade?.back(); }
     };
     this.onHide = () => { if (document.hidden && this.mode === 'play') this.pause(); };
     window.addEventListener('keydown', this.onKey);
@@ -50,6 +54,10 @@ export class Play {
   }
 
   get level() { return this.levels[this.at]; }
+  /** An open world and a journey remember how far you got. */
+  get keeps() { return this.open || !!this.level.journey; }
+  get saved() { return this.keeps ? this.saves.find((s) => s.id === this.level.id) : null; }
+  get keys() { return this.level.journey ? [...KEYS.slice(0, -2), BOOK_KEY, ...KEYS.slice(-2)] : KEYS; }
 
   async start() {
     this.paints = await loadPaints(this.cast);
@@ -63,8 +71,7 @@ export class Play {
   /** Makes the world of this level, ready to play. */
   load() {
     this.g?.free();
-    const save = this.open && !this.fresh ? this.saves.find((s) => s.id === this.level.id) : null;
-    this.g = new Game({ level: this.level, cast: this.cast, paints: this.paints, hero: this.heroId, creative: !!this.game.creative, open: this.open, save, carry: this.carry, view: this.game.view || 'third', tell: (what, more) => this.told(what, more) });
+    this.g = new Game({ level: this.level, cast: this.cast, paints: this.paints, hero: this.heroId, creative: !!this.game.creative, open: this.open, save: this.saved, carry: this.carry, view: this.game.view || 'third', tell: (what, more) => this.told(what, more) });
     this.g.prepare();
     this.dirty = true;
   }
@@ -85,9 +92,10 @@ export class Play {
       const inp = this.pad.read();
       if (inp.taps.has('pause')) { this.pause(); return; }
       if (inp.taps.has('bag')) { this.openBag(); return; }
+      if (inp.taps.has('book') && g.trek && g.state === 'on') { this.openBook(); return; }
       if (inp.taps.has('use') && g.state === 'on' && g.machineNear()) { this.playMachine(); return; }
       g.update(dt, inp);
-      if (this.open && (this.sinceSave = (this.sinceSave || 0) + dt) > 20) this.save();
+      if (this.keeps && g.state === 'on' && (this.sinceSave = (this.sinceSave || 0) + dt) > 20) this.save();
     } else if (this.mode === 'over') g.update(dt, IDLE);
     if (this.mode === 'over' && this.party && Math.random() < dt * 3.5) { const a = Math.random() * 6.28, r = 2 + Math.random() * 5; g.fx.confetti(g.hero.x + sin(a) * r, g.hero.y + 3 + Math.random() * 3, g.hero.z + cos(a) * r, 34, 4); }
     this.music(dt);
@@ -109,7 +117,7 @@ export class Play {
   }
 
   music(dt) {
-    const fight = this.g.bosses.some((b) => b.alive && b.angry > 0), want = this.mode === 'play' && soundOn() ? (fight ? 'battle' : SKIES[this.level.sky]?.tune || 'happy') : null;
+    const fight = this.g.bosses.some((b) => b.alive && b.angry > 0), want = this.mode === 'play' && soundOn() ? (fight ? 'battle' : this.g.sky.def?.tune || SKIES[this.level.sky]?.tune || 'happy') : null;
     if (want !== this.tuneName) { this.tune?.stop(); this.tuneName = want; this.tuneTime = 0; this.tune = want ? startTune(want, 0) : null; }
     this.tuneTime += dt;
     this.tune?.more(this.tuneTime);
@@ -121,6 +129,7 @@ export class Play {
     if (what === 'changed') this.dirty = true;
     else if (what === 'say') this.say(more);
     else if (what === 'hurt') { this.flash.classList.remove('go'); void this.flash.offsetWidth; this.flash.classList.add('go'); } else if (what === 'back') this.say('Back to the start!');
+    else if (what === 'camp') { this.say(`Camp ${more + 1}! Have a rest.`, true); this.save(); } else if (what === 'spotted') this.spotted(more);
     else if (what === 'lost') this.lost();
     else if (what === 'win') this.won();
   }
@@ -146,13 +155,16 @@ export class Play {
     this.reads = h('div.hud-sign', { hidden: true, role: 'status' });
     this.cross = h('div.cross', { 'aria-hidden': 'true' });
     this.bar = h('div.hotbar');
-    this.flash = h('div.ouch-flash');
+    this.flash = h('div.ouch-flash', { onanimationend: () => this.flash.classList.remove('go') });     // or it would flash again after a visit to the machine
+    this.trail = h('div.trail', { hidden: true });
+    this.photo = h('div.hud-photo', { hidden: true });
+    this.bookBtn = tool('📖', 'Hiking book', () => this.openBook()); this.bookBtn.hidden = true;
     this.viewBtn = tool('👁️', 'Change the view', () => { pop(); this.g.hero.setView(this.g.view === 'first' ? 'third' : 'first'); });
     this.hud = h('div.hud', { hidden: true },
       h('div.hud-left', {}, this.hearts, h('div.hud-row', {}, this.coins, this.goals), this.powers),
-      h('div.hud-mid', {}, this.boss, this.reads, this.words),
-      h('div.hud-right', {}, tool('🎒', 'Bag', () => this.openBag()), this.viewBtn, tool('⏸️', 'Pause', () => this.pause())),
-      this.cross, this.hint, this.bar);
+      h('div.hud-mid', {}, this.trail, this.boss, this.reads, this.words),
+      h('div.hud-right', {}, this.bookBtn, tool('🎒', 'Bag', () => this.openBag()), this.viewBtn, tool('⏸️', 'Pause', () => this.pause())),
+      this.photo, this.cross, this.hint, this.bar);
     this.card = h('div.play-card', { hidden: true });
     return h('div.play', {}, this.flash, this.hud, this.pad.element, this.card);
   }
@@ -166,12 +178,14 @@ export class Play {
       this.hearts.replaceChildren(...Array.from({ length: ceil(hero.most) }, (_, i) => h('i.heart' + (hero.hearts >= i + 1 ? '.full' : hero.hearts > i ? '.half' : ''))));
       if (!this.coins.firstChild.src) this.coins.firstChild.src = goodiePicture('coin');
       this.coins.lastChild.textContent = hero.coins;
-      this.goals.replaceChildren(...g.goals.map((o) => h('span.goal' + (o.done ? '.reached' : ''), { title: WINS[o.what][1] }, WINS[o.what][0], o.words && h('b', {}, o.words), o.done && h('em', {}, '✓'))));
+      this.trailBar();
+      this.goals.replaceChildren(...g.goals.filter((o) => !g.trek || o.what !== 'flag').map((o) => h('span.goal' + (o.done ? '.reached' : ''), { title: WINS[o.what][1] }, WINS[o.what][0], o.words && h('b', {}, o.words), o.done && h('em', {}, '✓'))));
       this.bar.replaceChildren(...hero.slots.slice(0, 9).map((s, i) => h('button.slot' + (i === hero.slot ? '.on' : ''), { 'aria-label': s ? (s.kind === 'block' ? BLOCKS[s.id].label : armName(s.style)) : `Empty ${i + 1}`, onclick: (e) => { e.currentTarget.blur(); hero.pick(i); } }, s && h('img', { src: itemPicture(s), alt: '', draggable: false }), s?.kind === 'block' && !g.creative && h('b', {}, s.n), h('small', {}, i + 1))));
       this.viewBtn.textContent = g.view === 'first' ? '🧍' : '👁️';
     }
     if ((this.slowly = (this.slowly || 0) - dt) > 0) return;
     this.slowly = 0.2;
+    if (g.trek) { this.hiker.style.left = g.trek.far * 100 + '%'; this.walked.style.width = g.trek.most * 100 + '%'; }
     this.cross.hidden = !(g.view === 'first' || isShooter(hero.style) || hero.held?.kind === 'block') || !!hero.ride || this.mode !== 'play';
     const list = Object.entries(hero.power);
     if (list.length || this.powers.childElementCount) this.powers.replaceChildren(...list.map(([k, left]) => h('span.power', { title: POWERS[k].say }, h('img', { src: goodiePicture(k), alt: GOODIES[k].label }), h('i', { style: { width: min(100, left / POWERS[k].secs * 100) + '%' } }))));
@@ -191,14 +205,33 @@ export class Play {
     }
     if (hint !== this.hintWas) { this.hintWas = hint; this.hint.textContent = hint; this.hint.hidden = !hint; }
   }
+  /** How far you are on a journey: the trail, its camps and the end. */
+  trailBar() {
+    const { trek } = this.g;
+    this.trail.hidden = this.bookBtn.hidden = !trek;
+    if (!trek) return;
+    this.trail.replaceChildren(h('div.trail-line', {}, this.walked = h('i', { style: { width: trek.most * 100 + '%' } }),
+      trek.camps.map((c, i) => h('span.trail-camp' + (i <= trek.camp ? '.on' : ''), { style: { left: c.at * 100 + '%' } }, '⛺')), this.hiker = h('span.trail-me', { style: { left: trek.far * 100 + '%' } }, '🥾')), h('span.trail-end', {}, this.level.journey.secret ? '❓' : ENDS[trek.end].icon));
+    this.bookBtn.replaceChildren('📖', h('b.count', {}, `${trek.seen.size}/${trek.spots.length}`));
+  }
+  /** Something was spotted: here is the photo. */
+  spotted({ style, name, pic }) {
+    clearTimeout(this.photoTimer);
+    this.photo.replaceChildren(this.polaroid(pic, spotLabel(style))); this.photo.hidden = false;
+    this.photo.style.animation = 'none'; void this.photo.offsetWidth; this.photo.style.animation = '';
+    this.photoTimer = setTimeout(() => { this.photo.hidden = true; }, 3600);
+    this.say(`You spotted ${name}!`);
+    this.dirty = true; this.save();
+  }
+  polaroid(pic, label) { return h('figure.polaroid' + (pic ? '' : '.none'), {}, pic ? h('img', { src: pic, alt: label, draggable: false }) : h('span', {}, '?'), h('figcaption', {}, pic ? label : '???')); }
   get touchy() { return !this.pad.element.hidden; }
 
   // ---------- cards over the game ----------
 
-  put(card, ...inside) { this.card.className = 'play-card ' + card; this.card.hidden = false; this.card.replaceChildren(...inside); }
+  put(card, ...inside) { this.card.className = 'play-card ' + card; this.card.hidden = false; this.card.replaceChildren(...inside.filter(Boolean)); }
 
   titleCard() {
-    const many = this.levels.length > 1 && !this.open, save = this.open && this.saves.find((s) => s.id === this.level.id);
+    const many = this.levels.length > 1 && !this.open, { trek } = this.g, save = this.saved?.at && this.saved;
     this.mode = 'title';
     const card = (view, icon, name, tip) => h('button.scene-card', { onclick: (e) => this.begin(view, e) }, h('span', {}, icon), h('b', {}, name), h('em', {}, tip));
     const urls = [];
@@ -214,10 +247,17 @@ export class Play {
         }))),
         h('div.scene-cards.two', {}, card('first', '👁️', 'First person', 'See with your own eyes'), card('third', '🧍', 'Third person', 'See your hero')),
         flip('🧱', 'Creative mode', this.game.creative, (on) => { this.game.creative = on; this.load(); this.show(); db.putGame(this.game); }, 'All the blocks, and they never run out'),
-        save && h('button.link', { onclick: () => { pop(); this.saves = this.saves.filter((s) => s !== save); db.deleteSave(save.id); this.load(); this.show(); this.titleCard(); } }, 'Start again from the beginning'),
-        !this.touchy && h('div.keys', {}, KEYS.map(([k, what]) => h('span', {}, h('kbd', {}, k), what)))));
+        save && trek && h('p.trek-on', {}, trek.camp >= 0 ? `⛺ You got past Camp ${trek.camp + 1}. On you go!` : '🥾 You are on your way. On you go!'),
+        save && h('button.link', { onclick: () => { pop(); if (trek) this.startOver(save); else { this.saves = this.saves.filter((s) => s !== save); db.deleteSave(save.id); } this.load(); this.show(); this.titleCard(); } }, 'Start again from the beginning'),
+        !this.touchy && h('div.keys', {}, this.keys.map(([k, what]) => h('span', {}, h('kbd', {}, k), what)))));
     this.hud.hidden = true;
     this.frame();
+  }
+  /** A journey from the beginning again. The photos in the hiking book stay. */
+  startOver(save) {
+    const now = { id: save.id, movieId: save.movieId, trek: { photos: save.trek.photos } };
+    this.saves = [...this.saves.filter((s) => s.id !== save.id), now];
+    this.saving = (this.saving || Promise.resolve()).then(() => db.putSave(now)).catch((e) => console.error(e));
   }
   levelName() { const l = this.level; return `Level ${this.at + 1}${l.name ? ': ' + l.name : ''}`; }
 
@@ -234,7 +274,7 @@ export class Play {
     this.go();
     this.say(this.levels.length > 1 && !this.open ? this.levelName() : this.goalWords(), true);
   }
-  goalWords() { const w = this.g.wants; return w.boss ? 'Find the boss and win!' : w.flag ? 'Get to the flag!' : w.all ? 'Find all the coins!' : 'Have fun!'; }
+  goalWords() { const w = this.g.wants; if (this.g.trek) return this.g.trek.most > 0.03 ? 'On with the hike!' : this.level.journey.secret ? 'Where does this trail go?' : ENDS[this.g.trek.end].goal; return w.boss ? 'Find the boss and win!' : w.flag ? 'Get to the flag!' : w.all ? 'Find all the coins!' : 'Have fun!'; }
 
   /** The game goes on. */
   go() {
@@ -249,15 +289,16 @@ export class Play {
   pause() {
     if (this.mode !== 'play') return;
     this.mode = 'paused'; this.pausedAt = performance.now(); this.stop();
-    if (this.open) this.save();
-    const sound = h('button.btn.btn-soft', { onclick: () => { setSoundOn(!soundOn()); sound.textContent = soundOn() ? '🔊 Sound on' : '🔇 Sound off'; pop(); } }, soundOn() ? '🔊 Sound on' : '🔇 Sound off');
+    if (this.keeps) this.save();
+    const { trek } = this.g, sound = h('button.btn.btn-soft', { onclick: () => { setSoundOn(!soundOn()); sound.textContent = soundOn() ? '🔊 Sound on' : '🔇 Sound off'; pop(); } }, soundOn() ? '🔊 Sound on' : '🔇 Sound off');
     this.put('paused', h('h1', {}, 'Paused'),
       h('div.play-buttons', {},
         h('button.btn.btn-go.btn-big', { onclick: (e) => { this.byMouse = e.pointerType === 'mouse'; if (e.pointerType === 'touch') this.pad.useTouch(true); this.resume(); } }, '▶ Keep playing'),
-        !this.open && h('button.btn.btn-soft', { onclick: () => { pop(); this.again(); } }, '🔄 Start the level again'),
+        trek && trek.camp >= 0 && h('button.btn.btn-soft', { onclick: () => { pop(); this.g.toCamp(); this.go(); } }, '⛺ Back to the last camp'),
+        !this.open && !trek && h('button.btn.btn-soft', { onclick: () => { pop(); this.again(); } }, '🔄 Start the level again'),
         this.wayOut(),
         sound),
-      !this.touchy && h('div.keys', {}, KEYS.map(([k, what]) => h('span', {}, h('kbd', {}, k), what))));
+      !this.touchy && h('div.keys', {}, this.keys.map(([k, what]) => h('span', {}, h('kbd', {}, k), what))));
   }
 
   /** The way out: back to the machine this game was started at, or to building it. */
@@ -269,16 +310,17 @@ export class Play {
 
   lost() {
     this.mode = 'over'; this.stop();
-    const b = h('button.btn.btn-go.btn-big', { onclick: () => { pop(); this.again(); } }, '🔄 Try again');
-    this.put('lost', h('h1', {}, 'Oh no!'), h('p', {}, 'You ran out of hearts.'), h('div.play-buttons', {}, b, this.wayOut()));
+    const { trek } = this.g, camp = trek?.camp >= 0;
+    const b = h('button.btn.btn-go.btn-big', { onclick: () => { pop(); if (!trek) { this.again(); return; } this.g.toCamp(); this.go(); } }, camp ? `⛺ Back to Camp ${trek.camp + 1}` : trek ? '🥾 Back to the start' : '🔄 Try again');
+    this.put('lost', h('h1', {}, 'Oh no!'), h('p', {}, camp ? 'You ran out of hearts. Time for a rest at the campfire!' : 'You ran out of hearts.'), h('div.play-buttons', {}, b, this.wayOut()));
     setTimeout(() => b.focus(), 400);
   }
 
   won() {
-    const last = this.open || this.at >= this.levels.length - 1, hero = this.g.hero;
+    const last = this.open || this.at >= this.levels.length - 1, { hero, trek } = this.g;
     this.mode = 'over'; this.stop(); this.party = true;
     tada(); if (last) applause();
-    if (this.open) this.save();
+    if (this.keeps) this.save();
     const home = !!this.inside && last && !this.open, next = home ? this.wayOut(true) : h('button.btn.btn-go.btn-big', { onclick: () => {
       pop(); this.party = false;
       if (this.open) { this.go(); return; }
@@ -287,9 +329,12 @@ export class Play {
       this.carry = { slots: hero.slots.map((s) => (s ? { ...s } : null)), coins: hero.coins };
       this.at++; this.again(); this.say(this.levelName(), true);
     } }, this.open ? '▶ Keep playing' : last ? '🏠 Back to the title' : '▶ Next level');
-    this.put('won', h('h1', {}, last && !this.open && this.levels.length > 1 ? 'You finished the game!' : 'You win!'),
-      h('p.won-coins', {}, h('img', { src: goodiePicture('coin'), alt: 'Coins' }), h('b', {}, hero.coins)),
-      h('div.play-buttons', {}, next, !this.open && h('button.btn.btn-soft', { onclick: () => { pop(); this.party = false; this.again(); } }, '🔄 Play it again'), !home && this.wayOut()));
+    const seen = trek ? trek.book.filter((o) => o.seen) : [];
+    if (trek) { this.photo.hidden = true; this.hiker.style.left = this.walked.style.width = '100%'; }
+    this.put('won' + (trek ? ' of-trek' : ''), h('h1', {}, trek ? 'You made it!' : last && !this.open && this.levels.length > 1 ? 'You finished the game!' : 'You win!'),
+      h('p.won-coins', {}, h('img', { src: goodiePicture('coin'), alt: 'Coins' }), h('b', {}, hero.coins), trek && h('b.won-spots', {}, `📖 You spotted ${seen.length} of ${trek.spots.length}`)),
+      seen.length > 0 && h('div.won-photos', {}, seen.map((o) => this.polaroid(o.pic, spotLabel(o.style)))),
+      h('div.play-buttons', {}, next, !this.open && h('button.btn.btn-soft', { onclick: () => { pop(); this.party = false; this.again(); } }, trek ? '🔄 Hike it again' : '🔄 Play it again'), !home && this.wayOut()));
     setTimeout(() => next.focus(), 900);
   }
 
@@ -299,7 +344,7 @@ export class Play {
   playMachine() {
     if (this.mode !== 'play') return;
     this.mode = 'machine'; this.stop(); pop();
-    if (this.open) this.save();
+    if (this.keeps) this.save();
     this.arcade = new Arcade(this);
   }
   /** Plays another game inside this one. This one waits, just as it is. how: 'make', 'surprise' or 'mine'. */
@@ -326,7 +371,7 @@ export class Play {
     this.show();
     if (how === 'surprise') { this.mode = 'machine'; this.arcade = askKeep(this, pieces); return; }
     this.go();
-    this.say(how === 'make' ? 'Your game is in My video games now!' : `Back in ${this.game.title}!`);
+    this.say(how === 'make' ? `Your ${pieces.game.journey ? 'journey' : 'game'} is in My video games now!` : `Back in ${this.game.title}!`);
   }
 
   // ---------- the bag ----------
@@ -356,16 +401,26 @@ export class Play {
     showGroup(this.bagGroup || 'nature');
   }
 
-  // ---------- open worlds: remembering ----------
+  /** The hiking book: a photo of everything you spotted, and how much there is still to find. */
+  openBook() {
+    if (this.mode !== 'play' || !this.g.trek) return;
+    this.mode = 'bag'; this.stop(); pop();
+    const { trek } = this.g, list = trek.book, left = list.filter((o) => !o.pic).length, seen = list.filter((o) => o.seen).length;
+    this.put('of-bag', h('div.bag.book', {}, h('header', {}, h('h2', {}, '📖 My hiking book'), h('button.round', { title: 'Close', 'aria-label': 'Close', onclick: () => this.resume() }, '✕')),
+      h('p.tip', {}, seen === list.length ? 'You found everything! What a great hiker!' : left ? `${list.length - left} of ${list.length} found. Look for things that twinkle beside the trail!` : `You have photos of everything! Can you spot them all again? ${seen} of ${list.length} so far.`),
+      h('div.bag-list', {}, h('div.polaroids', {}, list.map((o) => this.polaroid(o.pic, spotLabel(o.style)))))));
+  }
 
-  /** Saves how far you got, and the blocks that changed. */
+  // ---------- open worlds and journeys: remembering ----------
+
+  /** Saves how far you got, and in an open world the blocks that changed. */
   save() {
     this.sinceSave = 0;
-    if (!this.open || this.mode === 'title') return this.saving;
-    const { g, level } = this, now = { id: level.id, movieId: this.game.id, ...g.snapshot() };
+    if (!this.keeps || this.mode === 'title') return this.saving;
+    const { g, level } = this, now = { id: level.id, movieId: this.game.id, ...(g.trek && g.wonAlready ? { trek: { photos: g.trek.photos } } : g.snapshot()) };
     this.saves = [...this.saves.filter((s) => s.id !== level.id), now];
-    const blocks = g.world.changed ? g.world.pack() : null;
-    g.world.changed = false;
+    const blocks = this.open && g.world.changed ? g.world.pack() : null;
+    if (this.open) g.world.changed = false;
     if (blocks) level.blocks = blocks;
     this.saving = (this.saving || Promise.resolve()).then(async () => { await db.putSave(now); if (blocks) await db.putLevel(level); }).catch((e) => { console.error(e); this.say('This computer is full, so it did not save.'); });
     return this.saving;
@@ -375,9 +430,9 @@ export class Play {
     this.closed = true;
     this.arcade?.free();
     if (this.inner) { const { inner } = this; try { await inner.close(); } catch (e) { console.error(e); } inner.element.remove(); }
-    this.stop(); this.pad.close(); this.tune?.stop(); this.tune = null; clearTimeout(this.sayTimer);
+    this.stop(); this.pad.close(); this.tune?.stop(); this.tune = null; clearTimeout(this.sayTimer); clearTimeout(this.photoTimer);
     window.removeEventListener('keydown', this.onKey); document.removeEventListener('visibilitychange', this.onHide);
-    const saved = this.open && this.g ? this.save() : null;
+    const saved = this.keeps && this.g ? this.save() : null;
     setView(null);
     this.g?.free(); this.g = null;
     freePaints(this.paints);

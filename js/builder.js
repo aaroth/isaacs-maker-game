@@ -3,30 +3,31 @@
 // and pick things, one to put things, and one to smash.
 
 import * as THREE from 'three';
-import * as db from './db.js?v=14';
-import { h, openDialog, confirmDialog, toast, arrow } from './ui.js?v=14';
-import { getRenderer, setView, snapshot } from './studio.js?v=14';
-import { World } from './world.js?v=14';
-import { Walker } from './walker.js?v=14';
-import { Pad } from './pad.js?v=14';
-import { BLOCKS, ID, GROUPS, SOLID, blocksIn, blockIcon } from './blocks.js?v=14';
-import { BUILDS, sizeOf, stamp } from './builds.js?v=14';
-import { LANDS, makeLevel, makeIsland, makeFlat } from './lands.js?v=14';
-import { hangSky } from './skies.js?v=14';
-import { Effects } from './fx.js?v=14';
-import { Item } from './items.js?v=14';
-import { loadPaints, freePaints, wideSea, moverAt } from './game.js?v=14';
-import { GOODIES, goodiePicture } from './goodies.js?v=14';
-import { THINGS } from './things.js?v=14';
-import { askSign, signPicture, inkOn, SIGN_COLOR } from './signs.js?v=14';
-import { machinePicture } from './machine.js?v=14';
-import { VEHICLES } from './rides.js?v=14';
-import { WEAPONS } from './parts.js?v=14';
-import { dice } from './build.js?v=14';
-import { pictureOf, slider, swatches } from './controls.js?v=14';
-import { flip } from './games.js?v=14';
-import { ROLES, HOWS, FRIENDS, SKY_NAMES, SIZES, WINS, jobOf, armName } from './rules.js?v=14';
-import { pop, unpop, nope, tada, whoosh, makeNoise } from './sound.js?v=14';
+import * as db from './db.js?v=15';
+import { h, openDialog, confirmDialog, toast, arrow } from './ui.js?v=15';
+import { getRenderer, setView, snapshot } from './studio.js?v=15';
+import { World } from './world.js?v=15';
+import { Walker } from './walker.js?v=15';
+import { Pad } from './pad.js?v=15';
+import { BLOCKS, ID, GROUPS, SOLID, blocksIn, blockIcon } from './blocks.js?v=15';
+import { BUILDS, sizeOf, stamp } from './builds.js?v=15';
+import { LANDS, makeLevel, makeIsland, makeFlat } from './lands.js?v=15';
+import { hangSky } from './skies.js?v=15';
+import { Effects } from './fx.js?v=15';
+import { Item } from './items.js?v=15';
+import { loadPaints, freePaints, wideSea, moverAt } from './game.js?v=15';
+import { GOODIES, goodiePicture } from './goodies.js?v=15';
+import { THINGS } from './things.js?v=15';
+import { spotLabel } from './trek.js?v=15';
+import { askSign, signPicture, inkOn, SIGN_COLOR } from './signs.js?v=15';
+import { machinePicture } from './machine.js?v=15';
+import { VEHICLES } from './rides.js?v=15';
+import { WEAPONS } from './parts.js?v=15';
+import { dice } from './build.js?v=15';
+import { pictureOf, slider, swatches } from './controls.js?v=15';
+import { flip } from './games.js?v=15';
+import { ROLES, HOWS, FRIENDS, SKY_NAMES, SIZES, WINS, jobOf, armName } from './rules.js?v=15';
+import { pop, unpop, nope, tada, whoosh, makeNoise } from './sound.js?v=15';
 
 const { floor, min, max, abs, round, sin, cos, hypot, PI, exp, sign } = Math;
 const clamp = (v, a, b) => max(a, min(b, v));
@@ -773,7 +774,7 @@ export class Builder {
   }
   placePanel() {
     const { level } = this;
-    return [h('h2', {}, 'The sky'), h('div.tiles.big', {}, Object.entries(SKY_NAMES).map(([k, [icon, label]]) => this.tile(icon, label, level.sky === k, () => { pop(); this.begin(); level.sky = k; this.hang(); this.commit(); this.showPanel(); }, true))),
+    return [h('h2', {}, 'The sky'), h('div.tiles.big', {}, [...(level.journey ? [['journey', ['🌅', 'Morning to night']]] : []), ...Object.entries(SKY_NAMES)].map(([k, [icon, label]]) => this.tile(icon, label, level.sky === k, () => { pop(); this.begin(); level.sky = k; this.hang(); this.commit(); this.showPanel(); }, true))),
       this.openWorld && this.game.land !== 'flat' && h('button.btn.btn-soft', { onclick: () => this.newIsland() }, '🎲 A new island')];
   }
   async newIsland() {
@@ -796,7 +797,7 @@ export class Builder {
   /** The buttons for something that is already in the level. */
   pickedPanel(t) {
     const c = t.type === 'char' && this.cast.find((o) => o.id === t.char), change = (fn, show = true) => this.edit(fn, show), turn = (by) => () => { pop(); change((o) => { o.turn = ((o.turn || 0) + by + PI * 2) % (PI * 2); }, false); };
-    const name = c ? c.name || ROLES[jobOf(c).role].label : t.type === 'weapon' ? armName(t.style) : t.type === 'goodie' ? GOODIES[t.style].label : t.type === 'mover' ? 'Moving platform' : t.type === 'start' ? 'You start here' : t.type === 'flag' ? 'The flag' : t.type === 'sign' ? (t.big ? 'Big sign' : 'Small sign') : t.type === 'machine' ? 'Game machine' : VEHICLES[t.style]?.label || t.style;
+    const name = c ? c.name || ROLES[jobOf(c).role].label : t.type === 'weapon' ? armName(t.style) : t.type === 'goodie' ? GOODIES[t.style].label : t.type === 'mover' ? 'Moving platform' : t.type === 'start' ? 'You start here' : t.type === 'flag' ? 'The flag' : t.type === 'sign' ? (t.big ? 'Big sign' : 'Small sign') : t.type === 'machine' ? 'Game machine' : ['critter', 'sight'].includes(t.type) ? spotLabel(t.style) : VEHICLES[t.style]?.label || t.style;
     const step = (label, key, lo, hi) => h('div.stepper', {}, h('span', {}, label), h('button', { 'aria-label': 'Less', onclick: () => { if (t[key] <= lo) { nope(); return; } pop(); change((o) => { o[key]--; }); } }, '−'), h('b.count', {}, t[key]), h('button', { 'aria-label': 'More', onclick: () => { if (t[key] >= hi) { nope(); return; } pop(); change((o) => { o[key]++; }); } }, '+'));
     const far = t.by ? hypot(...t.by) : 0;
     return [h('header.picked', {}, h('h2', {}, name), h('button.round', { title: 'Done', 'aria-label': 'Done', onclick: () => { unpop(); this.flushEdit(); this.select(null); } }, '✓')),
@@ -805,8 +806,9 @@ export class Builder {
         h('button.btn.btn-go', { onclick: () => { pop(); this.write(t.id); } }, '✏️ Write'),
         h('div.pick-row', {}, [[false, 'Small'], [true, 'Big']].map(([big, label]) => h('button.chip' + (!!t.big === big ? '.on' : ''), { 'aria-pressed': String(!!t.big === big), onclick: () => { pop(); change((o) => { o.big = big; }); } }, label)))] : []),
       t.type === 'machine' && h('p.tip', {}, 'Walk up to it while you play. It makes new games!'),
-      t.type !== 'mover' && h('div.tools.few', {}, h('button.tool', { 'aria-label': 'Turn left', onclick: turn(PI / 4) }, h('span', {}, arrow('left')), 'Turn'), h('button.tool', { 'aria-label': 'Turn right', onclick: turn(-PI / 4) }, h('span', {}, arrow('right')), 'Turn')),
-      ['char', 'thing', 'goodie'].includes(t.type) && slider('How big', '🐜', '🐘', 0.4, 3, t.size || 1, (v) => change((o) => { o.size = v; }, false)),
+      t.type === 'sight' && h('p.tip', {}, 'Something to spot on the hike. It goes in the hiking book!'),
+      t.type !== 'mover' && t.type !== 'sight' && h('div.tools.few', {}, h('button.tool', { 'aria-label': 'Turn left', onclick: turn(PI / 4) }, h('span', {}, arrow('left')), 'Turn'), h('button.tool', { 'aria-label': 'Turn right', onclick: turn(-PI / 4) }, h('span', {}, arrow('right')), 'Turn')),
+      ['char', 'thing', 'goodie', 'critter'].includes(t.type) && slider('How big', '🐜', '🐘', 0.4, 3, t.size || 1, (v) => change((o) => { o.size = v; }, false)),
       ...(t.type === 'mover' ? [step('↔️ Wide', 'w', 1, 12), step('↕️ Deep', 'd', 1, 12),
         h('div.pick-row', {}, Object.entries(WAYS).map(([k, [icon, label]]) => h('button.chip' + ((t.way || 'up') === k ? '.on' : ''), { title: label, 'aria-label': label, onclick: () => { pop(); change((o) => { o.way = k; o.by = k === 'up' ? [0, far, 0] : k === 'side' ? [far, 0, 0] : [0, 0, far]; }); } }, icon))),
         slider('How far it goes', '🤏', '📏', 1, 24, far || 4, (v) => change((o) => { const n = round(v); o.by = o.by.map((b) => sign(b) * n); }, false)), slider('How fast', '🐇', '🐢', 1, 10, t.secs || 4, (v) => change((o) => { o.secs = v; }, false))] : []),

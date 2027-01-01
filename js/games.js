@@ -1,10 +1,10 @@
 // The shelf of video games, making a new one, and copying characters in from
 // other movies and games.
 
-import * as db from './db.js?v=14';
-import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=14';
-import { POSTERS, askTitle } from './home.js?v=14';
-import { pop, unpop, nope, tada } from './sound.js?v=14';
+import * as db from './db.js?v=15';
+import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=15';
+import { POSTERS, askTitle } from './home.js?v=15';
+import { pop, unpop, nope, tada } from './sound.js?v=15';
 
 /** A button that is on or off, with words. */
 export function flip(icon, label, on, fn, tip = '') {
@@ -21,7 +21,7 @@ export async function gamesScreen({ go }) {
     return h('div.poster-slot', {},
       h('button.poster', { style: { '--c': g.color }, onclick: () => { pop(); go(`#/game/${g.id}/${levels.length ? 'build' : 'cast'}`); } },
         h('span.poster-stars.n' + stars.length, {}, stars.length ? stars : '🎮'),
-        h('span.poster-title', {}, g.title)),
+        h('span.poster-title', {}, g.journey && '🥾 ', g.title)),
       h('div.poster-tools', {},
         levels.length > 0 && h('button.watch', { 'aria-label': `Play ${g.title}`, title: 'Play', onclick: () => { pop(); go(`#/game/${g.id}/play`); } }, '▶'),
         h('button', { 'aria-label': `Change the name of ${g.title}`, title: 'Change the name', onclick: async () => { const t = await askTitle(g.title, 'game'); if (t) { g.title = t; await db.putGame(g); go('#/games', true); } } }, '✏️'),

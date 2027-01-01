@@ -1,16 +1,16 @@
 // The movie theater: the curtain opens, the scenes play one after another, the
 // curtain closes and everybody claps. The movie can also be filmed (see film.js).
 
-import { h } from './ui.js?v=14';
-import { Stage, HOME } from './stage.js?v=14';
-import { setView, getRenderer } from './studio.js?v=14';
-import { SETS } from './sets.js?v=14';
-import { Player } from './player.js?v=14';
-import { Voices } from './voice.js?v=14';
-import { lengthOf } from './acting.js?v=14';
-import { WordsArt, loadFaces } from './words.js?v=14';
-import { pop, applause } from './sound.js?v=14';
-import { film } from './film.js?v=14';
+import { h } from './ui.js?v=15';
+import { Stage, HOME } from './stage.js?v=15';
+import { setView, getRenderer } from './studio.js?v=15';
+import { SETS } from './sets.js?v=15';
+import { Player } from './player.js?v=15';
+import { Voices } from './voice.js?v=15';
+import { lengthOf } from './acting.js?v=15';
+import { WordsArt, loadFaces } from './words.js?v=15';
+import { pop, applause } from './sound.js?v=15';
+import { film } from './film.js?v=15';
 
 const { min, max, floor } = Math;
 const CURTAIN = 1.4, FADE = 0.4;                    // seconds

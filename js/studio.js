@@ -132,6 +132,17 @@ export function snapshot(w) {
   return c;
 }
 
+/** A picture of a scene through another camera than the one on the screen, as a canvas. */
+export function takePhoto(scene, camera, w, h) {
+  const r = getRenderer(), was = r.getSize(new THREE.Vector2()), ratio = r.getPixelRatio(), c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  r.setPixelRatio(1); r.setSize(w, h, false);
+  r.render(scene, camera);
+  c.getContext('2d').drawImage(r.domElement, 0, 0);
+  r.setPixelRatio(ratio); r.setSize(was.x, was.y, false);
+  return c;
+}
+
 let booth = null;
 /** A small see-through picture of an object, as a canvas. */
 export function photograph(object, { size = 160, yaw = 0.45, pitch = 0.12, margin = 1.08 } = {}) {
