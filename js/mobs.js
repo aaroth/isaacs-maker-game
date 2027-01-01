@@ -2,13 +2,13 @@
 // fly, bosses, and friends who walk around, follow you and let you ride them.
 
 import * as THREE from 'three';
-import { Puppet } from './puppet.js?v=12';
-import { Walker } from './walker.js?v=12';
-import { BLOCKS, LIQUID, SOLID } from './blocks.js?v=12';
-import { mixAngle, SHOTS } from './acting.js?v=12';
-import { jobOf, ARMS, THROWS, isShooter } from './rules.js?v=12';
-import { canvas } from './build.js?v=12';
-import { makeNoise } from './sound.js?v=12';
+import { Puppet } from './puppet.js?v=13';
+import { Walker } from './walker.js?v=13';
+import { BLOCKS, LIQUID, SOLID } from './blocks.js?v=13';
+import { mixAngle, SHOTS } from './acting.js?v=13';
+import { jobOf, ARMS, THROWS, isShooter } from './rules.js?v=13';
+import { canvas } from './build.js?v=13';
+import { makeNoise } from './sound.js?v=13';
 
 const { sin, cos, atan2, hypot, min, max, floor, abs, random, exp } = Math;
 

@@ -3,7 +3,7 @@
 // on one big picture (the atlas), so a whole world can be drawn in a few goes.
 
 import * as THREE from 'three';
-import { dice, canvas } from './build.js?v=12';
+import { dice, canvas } from './build.js?v=13';
 
 const T = 32, CELL = 64, COLS = 16, ROWS = 8;       // a side is 32 dots wide, with 16 spare all around so far-away blocks don't smudge
 

@@ -2,12 +2,12 @@
 // the bad guys, friends, weapons and coins, so there is something to play right
 // away. Everything can be changed afterwards.
 
-import { World } from './world.js?v=12';
-import { ID, SOLID, TALL, BLOCKS } from './blocks.js?v=12';
-import { stamp, tools, sizeOf } from './builds.js?v=12';
-import { dice } from './build.js?v=12';
-import { uid } from './db.js?v=12';
-import { jobOf, blankWin, SIZES } from './rules.js?v=12';
+import { World } from './world.js?v=13';
+import { ID, SOLID, TALL, BLOCKS } from './blocks.js?v=13';
+import { stamp, tools, sizeOf } from './builds.js?v=13';
+import { dice } from './build.js?v=13';
+import { uid } from './db.js?v=13';
+import { jobOf, blankWin, SIZES } from './rules.js?v=13';
 
 const { floor, hypot, min, max, sin, cos, PI, abs, round } = Math;
 

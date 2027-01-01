@@ -2,12 +2,13 @@
 // still, can be tapped, and shows what it will do in the game.
 
 import * as THREE from 'three';
-import { makePuppet, bodyOf } from './mobs.js?v=12';
-import { buildThing, weaponStand } from './game.js?v=12';
-import { buildGoodie, finishFlag, startSign, mover } from './goodies.js?v=12';
-import { dispose } from './parts.js?v=12';
-import { jobOf } from './rules.js?v=12';
-import { canvas } from './build.js?v=12';
+import { makePuppet, bodyOf } from './mobs.js?v=13';
+import { buildThing, weaponStand } from './game.js?v=13';
+import { buildGoodie, finishFlag, startSign, mover } from './goodies.js?v=13';
+import { buildSign } from './signs.js?v=13';
+import { dispose } from './parts.js?v=13';
+import { jobOf } from './rules.js?v=13';
+import { canvas } from './build.js?v=13';
 
 /** How big somebody will be in the game: bosses are giants, and friends you ride can carry you. */
 export function scaleOf(t, c, puppet) {
@@ -59,6 +60,7 @@ export class Item {
     else if (t.type === 'goodie') { const g = buildGoodie(t.style); g.scale.setScalar(t.size || 1); o.add(g); } else if (t.type === 'flag') o.add(finishFlag());
     else if (t.type === 'start') o.add(startSign());
     else if (t.type === 'thing') o.add(buildThing(flat));
+    else if (t.type === 'sign') o.add(buildSign(flat, { hint: true }));
     else if (t.type === 'mover') {
       o.add(mover(t));
       // Where it goes: a see-through copy at the other end, and dots on the way.
@@ -81,7 +83,7 @@ export class Item {
     this.box.setFromObject(this.t.type === 'mover' ? this.object.children[0] : this.object);
   }
 
-  free() { this.puppet?.free(); this.object.traverse((o) => { if (o.isSprite) o.material.dispose(); else if (this.t.type === 'start') o.material?.map?.dispose(); }); dispose(this.object); this.object.removeFromParent(); }
+  free() { this.puppet?.free(); this.object.traverse((o) => { if (o.isSprite) o.material.dispose(); else if (this.t.type === 'start' || this.t.type === 'sign') o.material?.map?.dispose(); }); dispose(this.object); this.object.removeFromParent(); }
 }
 const DOT = new THREE.SphereGeometry(0.09, 8, 6), DOTS = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false });
 DOT.userData.keep = true;

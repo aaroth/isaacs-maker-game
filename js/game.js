@@ -10,19 +10,20 @@
 // x and z are the middle of the thing, y is the bottom.
 
 import * as THREE from 'three';
-import { World, lighting } from './world.js?v=12';
-import { BLOCKS, ID, SOLID, LIQUID, tilePicture } from './blocks.js?v=12';
-import { hangSky } from './skies.js?v=12';
-import { Effects, shotMesh } from './fx.js?v=12';
-import { GoodieField, GOODIES, finishFlag, mover } from './goodies.js?v=12';
-import { Hero } from './hero.js?v=12';
-import { Mob, blush } from './mobs.js?v=12';
-import { Crew } from './crew.js?v=12';
-import { Vehicle, Mount, isVehicle } from './rides.js?v=12';
-import { buildPart, dispose } from './parts.js?v=12';
-import { paintTexture } from './puppet.js?v=12';
-import { POWERS, armName, jobOf } from './rules.js?v=12';
-import { makeNoise } from './sound.js?v=12';
+import { World, lighting } from './world.js?v=13';
+import { BLOCKS, ID, SOLID, LIQUID, tilePicture } from './blocks.js?v=13';
+import { hangSky } from './skies.js?v=13';
+import { Effects, shotMesh } from './fx.js?v=13';
+import { GoodieField, GOODIES, finishFlag, mover } from './goodies.js?v=13';
+import { Hero } from './hero.js?v=13';
+import { Mob, blush } from './mobs.js?v=13';
+import { Crew } from './crew.js?v=13';
+import { Vehicle, Mount, isVehicle } from './rides.js?v=13';
+import { placeSign, signBoxes, signSpot } from './signs.js?v=13';
+import { buildPart, dispose } from './parts.js?v=13';
+import { paintTexture } from './puppet.js?v=13';
+import { POWERS, armName, jobOf } from './rules.js?v=13';
+import { makeNoise } from './sound.js?v=13';
 
 const { sin, cos, hypot, min, max, floor, abs, random, ceil } = Math;
 
@@ -82,7 +83,7 @@ export class Game {
     if (level.sea) this.scene.add(this.sea = wideSea(level));
     this.fx = new Effects(this.scene, this.world);
     this.goodies = new GoodieField(this.scene);
-    this.mobs = []; this.shots = []; this.movers = []; this.props = []; this.arms = []; this.vehicles = []; this.fuses = []; this.flags = []; this.gone = []; this.later = [];
+    this.mobs = []; this.shots = []; this.movers = []; this.props = []; this.signs = []; this.arms = []; this.vehicles = []; this.fuses = []; this.flags = []; this.gone = []; this.later = [];
     this.team = [];                                       // pets that are coming with you, three at most
     this.gotten = new Set(save?.gotten || []);            // what has been picked up or beaten, by id
     const data = cast.find((c) => c.id === hero) || cast.find((c) => jobOf(c).role === 'hero') || cast[0];
@@ -119,7 +120,7 @@ export class Game {
       this.movers.push({ ...t, object: o, box: { vx: 0, vy: 0, vz: 0 } });
       this.moveMover(this.movers.at(-1), 0);
     } else if (isVehicle(t)) this.vehicles.push(new Vehicle(this, t));
-    else if (t.type === 'thing') { const o = buildThing(t); this.scene.add(o); this.props.push({ ...t, object: o, box: boxOfThing(t, o) }); }
+    else if (t.type === 'thing') { const o = buildThing(t); this.scene.add(o); this.props.push({ ...t, object: o, box: boxOfThing(t, o) }); } else if (t.type === 'sign') { const o = placeSign(t); this.scene.add(o); this.signs.push({ ...t, object: o, boxes: signBoxes(t), spot: signSpot(t) }); }
   }
 
   // ---------- every moment ----------
@@ -169,6 +170,7 @@ export class Game {
     const out = [];
     for (const m of this.movers) if (abs(m.box.x0 + m.box.x1 - x * 2) < 12 && abs(m.box.z0 + m.box.z1 - z * 2) < 12) out.push(m.box);
     for (const p of this.props) if (p.box && x > p.box.x0 - 2.5 && x < p.box.x1 + 2.5 && z > p.box.z0 - 2.5 && z < p.box.z1 + 2.5) out.push(p.box);
+    for (const s of this.signs) if (abs(s.x - x) < 5 && abs(s.z - z) < 5) out.push(...s.boxes);
     return out.length ? out : NONE;
   }
 
@@ -177,6 +179,23 @@ export class Game {
     b.vx = dt ? (x - was.x) / dt : 0; b.vy = dt ? (y - was.y) / dt : 0; b.vz = dt ? (z - was.z) / dt : 0;
     was.set(x, y, z);
     Object.assign(b, { x0: x - m.w / 2, x1: x + m.w / 2, z0: z - m.d / 2, z1: z + m.d / 2, y0: y - 0.4, y1: y });
+  }
+
+  /** The sign with writing on it that you are close to and looking at, or null. */
+  signNear() {
+    const h = this.hero.walker, eye = _eye.set(h.x, h.y + h.tall * 0.85, h.z);
+    let best = null, near = 1;
+    this.camera.getWorldDirection(_look);
+    for (const s of this.signs) {
+      const { x, y, z, far } = s.spot;
+      if (!s.text || hypot(x - h.x, z - h.z) / far >= near || abs(y - eye.y) > far) continue;
+      _way.set(x, y, z).sub(eye);
+      const long = _way.length();
+      // Behind you, or behind a wall: not that one.
+      if (_look.dot(_to.set(x, y, z).sub(this.camera.position).normalize()) < 0.3 || (long > 0.6 && this.world.ray(eye, _way.normalize(), long - 0.4))) continue;
+      near = hypot(x - h.x, z - h.z) / far; best = s;
+    }
+    return best;
   }
 
   ridesNear(hero) { return [...this.vehicles, ...this.mobs.filter((m) => !m.bad && m.alive && m.job.ride && hypot(m.x - hero.x, m.z - hero.z) < 5).map((m) => (m.mount ||= new Mount(m)))]; }
@@ -443,13 +462,14 @@ export class Game {
 
   free() {
     for (const o of [...this.mobs, ...this.gone, ...this.vehicles, this.hero]) o.free();
-    for (const o of [...this.props, ...this.arms, ...this.flags, ...this.movers]) { dispose(o.object); o.object.removeFromParent(); }
+    for (const s of this.signs) s.object.userData.map.dispose();
+    for (const o of [...this.props, ...this.signs, ...this.arms, ...this.flags, ...this.movers]) { dispose(o.object); o.object.removeFromParent(); }
     for (const s of this.shots) s.mesh.removeFromParent();
     if (this.sea) { this.sea.removeFromParent(); this.sea.geometry.dispose(); this.sea.material.map.dispose(); this.sea.material.dispose(); }
     this.goodies.free(); this.fx.free(); this.sky.free(); this.world.free();
   }
 }
-const NONE = [];
+const NONE = [], _eye = new THREE.Vector3(), _look = new THREE.Vector3(), _way = new THREE.Vector3(), _to = new THREE.Vector3();
 
 /** The sea goes on around an island as far as you can see. */
 export function wideSea({ w, d, sea }) {

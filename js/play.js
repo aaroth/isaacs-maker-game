@@ -2,19 +2,20 @@
 // the screen, the bag, pausing, winning and losing, and going on to the next level.
 
 import * as THREE from 'three';
-import * as db from './db.js?v=12';
-import { h } from './ui.js?v=12';
-import { setView } from './studio.js?v=12';
-import { Game, loadPaints, freePaints, IDLE } from './game.js?v=12';
-import { Pad } from './pad.js?v=12';
-import { BLOCKS, GROUPS, blocksIn, blockIcon } from './blocks.js?v=12';
-import { SKIES } from './skies.js?v=12';
-import { GOODIES, goodiePicture } from './goodies.js?v=12';
-import { WEAPONS } from './parts.js?v=12';
-import { pictureOf } from './controls.js?v=12';
-import { flip } from './games.js?v=12';
-import { jobOf, POWERS, WINS, armName, isShooter } from './rules.js?v=12';
-import { pop, tada, applause, startTune, soundOn, setSoundOn, makeNoise } from './sound.js?v=12';
+import * as db from './db.js?v=13';
+import { h } from './ui.js?v=13';
+import { setView } from './studio.js?v=13';
+import { Game, loadPaints, freePaints, IDLE } from './game.js?v=13';
+import { Pad } from './pad.js?v=13';
+import { SIGN_COLOR, inkOn } from './signs.js?v=13';
+import { BLOCKS, GROUPS, blocksIn, blockIcon } from './blocks.js?v=13';
+import { SKIES } from './skies.js?v=13';
+import { GOODIES, goodiePicture } from './goodies.js?v=13';
+import { WEAPONS } from './parts.js?v=13';
+import { pictureOf } from './controls.js?v=13';
+import { flip } from './games.js?v=13';
+import { jobOf, POWERS, WINS, armName, isShooter } from './rules.js?v=13';
+import { pop, tada, applause, startTune, soundOn, setSoundOn, makeNoise } from './sound.js?v=13';
 
 const { min, max, hypot, sin, cos, ceil } = Math;
 const KEYS = [['⬆️⬇️⬅️➡️', 'walk and turn'], ['W A S D', 'walk'], ['Space', 'jump'], ['F', 'hit or smash'], ['G', 'put a block'], ['E', 'get on, get off'], ['1 – 9', 'pick what to hold'], ['B', 'bag'], ['V', 'change the view'], ['P', 'pause']];
@@ -133,13 +134,14 @@ export class Play {
     this.boss = h('div.boss', { hidden: true }, this.bossName, h('div.boss-bar', {}, this.bossFill));
     this.words = h('div.words-big', { hidden: true, role: 'status' });
     this.hint = h('div.hud-hint', { hidden: true });
+    this.reads = h('div.hud-sign', { hidden: true, role: 'status' });
     this.cross = h('div.cross', { 'aria-hidden': 'true' });
     this.bar = h('div.hotbar');
     this.flash = h('div.ouch-flash');
     this.viewBtn = tool('👁️', 'Change the view', () => { pop(); this.g.hero.setView(this.g.view === 'first' ? 'third' : 'first'); });
     this.hud = h('div.hud', { hidden: true },
       h('div.hud-left', {}, this.hearts, h('div.hud-row', {}, this.coins, this.goals), this.powers),
-      h('div.hud-mid', {}, this.boss, this.words),
+      h('div.hud-mid', {}, this.boss, this.reads, this.words),
       h('div.hud-right', {}, tool('🎒', 'Bag', () => this.openBag()), this.viewBtn, tool('⏸️', 'Pause', () => this.pause())),
       this.cross, this.hint, this.bar);
     this.card = h('div.play-card', { hidden: true });
@@ -167,6 +169,11 @@ export class Play {
     const boss = g.bosses.filter((b) => b.alive && (b.angry > 0 || b.hearts < b.most) && hypot(b.x - hero.x, b.z - hero.z) < 40)[0];
     this.boss.hidden = !boss;
     if (boss) { this.bossName.textContent = `👑 ${boss.data.name || 'The boss'}`; this.bossFill.style.width = max(0, boss.hearts / boss.most * 100) + '%'; }
+    const sign = this.mode === 'play' && g.state === 'on' ? g.signNear() : null;
+    if (sign !== this.signWas) {
+      this.signWas = sign; this.reads.hidden = !sign;
+      if (sign) { this.reads.textContent = sign.text; this.reads.classList.toggle('long', sign.text.length > 45); Object.assign(this.reads.style, { background: sign.color || SIGN_COLOR, color: inkOn(sign.color) }); }
+    }
     let hint = '';
     if (this.mode === 'play' && g.state === 'on') {
       if (hero.ride) hint = this.touchy ? '' : hero.ride.def?.flies && hero.ride.walker.ground ? (hero.ride.def.hides ? 'Space: take off   E: get off' : 'Go fast, then Space to fly   E: get off') : 'E: get off';

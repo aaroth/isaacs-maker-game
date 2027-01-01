@@ -1,9 +1,9 @@
 // Films a movie while it plays in the theater, and saves it as a video file.
 // It takes as long as watching the movie, because browsers film in real time.
 
-import { h, openDialog, toast } from './ui.js?v=12';
-import { getRenderer } from './studio.js?v=12';
-import { machine, soundOn, tada } from './sound.js?v=12';
+import { h, openDialog, toast } from './ui.js?v=13';
+import { getRenderer } from './studio.js?v=13';
+import { machine, soundOn, tada } from './sound.js?v=13';
 
 const KINDS = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 

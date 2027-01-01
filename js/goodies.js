@@ -3,8 +3,8 @@
 // finish flag, the start sign and moving platforms.
 
 import * as THREE from 'three';
-import { Pile, ball, box, rod, ring, flat, flag, glow, texture, group } from './build.js?v=12';
-import { photograph } from './studio.js?v=12';
+import { Pile, ball, box, rod, ring, flat, flag, glow, texture, group } from './build.js?v=13';
+import { photograph } from './studio.js?v=13';
 
 const { PI, sin, cos } = Math;
 const star = (n, r0, r1) => Array.from({ length: n * 2 }, (_, i) => { const a = PI / 2 + i * PI / n, r = i % 2 ? r1 : r0; return [cos(a) * r, sin(a) * r]; });
