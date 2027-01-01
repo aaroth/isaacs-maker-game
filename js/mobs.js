@@ -2,13 +2,13 @@
 // fly, bosses, and friends who walk around, follow you and let you ride them.
 
 import * as THREE from 'three';
-import { Puppet } from './puppet.js?v=10';
-import { Walker } from './walker.js?v=10';
-import { BLOCKS, LIQUID, SOLID } from './blocks.js?v=10';
-import { mixAngle, SHOTS } from './acting.js?v=10';
-import { jobOf, ARMS, THROWS, isShooter } from './rules.js?v=10';
-import { canvas } from './build.js?v=10';
-import { makeNoise } from './sound.js?v=10';
+import { Puppet } from './puppet.js?v=11';
+import { Walker } from './walker.js?v=11';
+import { BLOCKS, LIQUID, SOLID } from './blocks.js?v=11';
+import { mixAngle, SHOTS } from './acting.js?v=11';
+import { jobOf, ARMS, THROWS, isShooter } from './rules.js?v=11';
+import { canvas } from './build.js?v=11';
+import { makeNoise } from './sound.js?v=11';
 
 const { sin, cos, atan2, hypot, min, max, floor, abs, random, exp } = Math;
 
@@ -243,7 +243,7 @@ export class Mob {
     if (!this.task) {
       if ((this.peek -= dt) > 0) return null;
       this.task = c.find(this);
-      if (!this.task) { this.peek = 0.5; this.busy = 0; return null; }
+      if (!this.task) { this.peek = this.search ? 0.06 : 0.5; this.busy = 0; return null; }
     }
     const o = this.task, at = c.stand(this, o), y = job.fly ? o.y + 0.4 : w.y;
     // Can't get there? After a while it works from where it is.

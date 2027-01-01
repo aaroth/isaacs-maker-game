@@ -1,8 +1,8 @@
 // The jail, from the outside and from the inside. Made the same way as the places in buildings.js.
 
 import * as THREE from 'three';
-import { dice, ball, box, rod, cone, ring, spun, tube, flat, arch, lumpy, Pile, texture, speckle, ground, sky, clouds, many, shining, glow, group, at, rug, flag, stonework, room, picture } from './build.js?v=10';
-import { matte, oval, shape, words, stick, slabs, tree, lying } from './buildings.js?v=10';
+import { dice, ball, box, rod, cone, ring, spun, tube, flat, arch, lumpy, Pile, texture, speckle, ground, sky, clouds, many, shining, glow, group, at, rug, flag, stonework, room, picture } from './build.js?v=11';
+import { matte, oval, shape, words, stick, slabs, tree, lying } from './buildings.js?v=11';
 
 const { PI, sin, cos, max, min, sqrt, round } = Math;
 const IRON = '#5b6577', DARK = '#3c4454';

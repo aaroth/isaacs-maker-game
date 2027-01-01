@@ -2,7 +2,7 @@
 // Each one knows how big it is, and builds itself with put(x, y, z, block).
 // y = 0 is the first layer on top of the ground. `rnd` is a dice, for trees that are all a bit different.
 
-import { ID } from './blocks.js?v=10';
+import { ID } from './blocks.js?v=11';
 
 const { floor, abs, hypot, min, round } = Math;
 
@@ -114,7 +114,7 @@ export const BUILDS = {
   } },
   tnttower: { icon: '🧨', label: 'TNT tower', w: 3, d: 3, h: 7, build(t) { for (let y = 0; y < 6; y++) t.box(0, y, 0, 2, y, 2, y % 2 ? 'white' : 'tnt'); t.put(1, 6, 1, 'tnt'); } },
   // Only friends who build make this one, where there is no room for more.
-  hut: { icon: '🛖', label: 'Hut', friends: true, w: 5, d: 5, h: 6, build(t) {
+  hut: { icon: '🏡', label: 'Hut', friends: true, w: 5, d: 5, h: 6, build(t) {
     t.box(0, 0, 0, 4, 3, 4, 'air'); t.walls(0, 0, 0, 4, 2, 4, 'planks'); t.box(0, -1, 0, 4, -1, 4, 'cobble');
     for (const x of [0, 4]) for (const z of [0, 4]) t.box(x, 0, z, x, 2, z, 'log');
     t.box(2, 0, 4, 2, 1, 4, 'air'); for (const [x, z] of [[0, 2], [4, 2], [2, 0]]) t.put(x, 1, z, 'glass');

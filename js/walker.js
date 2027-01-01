@@ -2,7 +2,7 @@
 // falling, swimming, climbing, sliding on ice, bouncing and flying. Heroes, bad
 // guys, pets and cars all use it.
 
-import { BLOCKS, ID, SOLID } from './blocks.js?v=10';
+import { BLOCKS, ID, SOLID } from './blocks.js?v=11';
 
 const { min, max, floor, abs, hypot, sign, sqrt } = Math;
 export const GRAVITY = 26;

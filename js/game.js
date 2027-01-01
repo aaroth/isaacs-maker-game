@@ -10,19 +10,19 @@
 // x and z are the middle of the thing, y is the bottom.
 
 import * as THREE from 'three';
-import { World, lighting } from './world.js?v=10';
-import { BLOCKS, ID, SOLID, LIQUID, tilePicture } from './blocks.js?v=10';
-import { hangSky } from './skies.js?v=10';
-import { Effects, shotMesh } from './fx.js?v=10';
-import { GoodieField, GOODIES, finishFlag, mover } from './goodies.js?v=10';
-import { Hero } from './hero.js?v=10';
-import { Mob, blush } from './mobs.js?v=10';
-import { Crew } from './crew.js?v=10';
-import { Vehicle, Mount, isVehicle } from './rides.js?v=10';
-import { buildPart, dispose } from './parts.js?v=10';
-import { paintTexture } from './puppet.js?v=10';
-import { POWERS, armName, jobOf } from './rules.js?v=10';
-import { makeNoise } from './sound.js?v=10';
+import { World, lighting } from './world.js?v=11';
+import { BLOCKS, ID, SOLID, LIQUID, tilePicture } from './blocks.js?v=11';
+import { hangSky } from './skies.js?v=11';
+import { Effects, shotMesh } from './fx.js?v=11';
+import { GoodieField, GOODIES, finishFlag, mover } from './goodies.js?v=11';
+import { Hero } from './hero.js?v=11';
+import { Mob, blush } from './mobs.js?v=11';
+import { Crew } from './crew.js?v=11';
+import { Vehicle, Mount, isVehicle } from './rides.js?v=11';
+import { buildPart, dispose } from './parts.js?v=11';
+import { paintTexture } from './puppet.js?v=11';
+import { POWERS, armName, jobOf } from './rules.js?v=11';
+import { makeNoise } from './sound.js?v=11';
 
 const { sin, cos, hypot, min, max, floor, abs, random, ceil } = Math;
 

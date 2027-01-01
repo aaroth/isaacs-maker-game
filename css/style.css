@@ -301,6 +301,9 @@ a.btn { text-decoration: none; }
 .flip-words { flex: 1; min-width: 0; display: grid; } .flip-words b { font-size: 17px; font-weight: 600; } .flip-words em { font-style: normal; font-size: 14px; line-height: 1.2; color: var(--soft); }
 .flip-knob { flex: none; position: relative; width: 50px; height: 29px; border-radius: 15px; background: #aebccb; transition: background .15s; }
 .flip-knob::after { content: ''; position: absolute; left: 3px; top: 3px; width: 23px; height: 23px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.makes { background: var(--wash); border-radius: 15px; padding: 9px 9px 10px; } .makes > b { display: block; font-size: 16px; font-weight: 600; text-align: center; margin-bottom: 7px; }
+.make-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.make { background: #fff; border-radius: 12px; padding: 6px 2px 7px; font-size: 13px; font-weight: 600; line-height: 1.15; text-align: center; } .make span { display: block; font-size: 25px; line-height: 1.2; } .make.on { background: var(--ink); color: #fff; }
 .flip.on .flip-knob { background: var(--go); } .flip.on .flip-knob::after { transform: translateX(21px); }
 .stepper { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 17px; }
 .stepper > span { flex: 1; } .stepper button { width: 44px; height: 44px; border-radius: 13px; background: var(--wash); font-size: 26px; font-weight: 600; line-height: 1; }

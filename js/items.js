@@ -2,12 +2,12 @@
 // still, can be tapped, and shows what it will do in the game.
 
 import * as THREE from 'three';
-import { makePuppet, bodyOf } from './mobs.js?v=10';
-import { buildThing, weaponStand } from './game.js?v=10';
-import { buildGoodie, finishFlag, startSign, mover } from './goodies.js?v=10';
-import { dispose } from './parts.js?v=10';
-import { jobOf } from './rules.js?v=10';
-import { canvas } from './build.js?v=10';
+import { makePuppet, bodyOf } from './mobs.js?v=11';
+import { buildThing, weaponStand } from './game.js?v=11';
+import { buildGoodie, finishFlag, startSign, mover } from './goodies.js?v=11';
+import { dispose } from './parts.js?v=11';
+import { jobOf } from './rules.js?v=11';
+import { canvas } from './build.js?v=11';
 
 /** How big somebody will be in the game: bosses are giants, and friends you ride can carry you. */
 export function scaleOf(t, c, puppet) {
