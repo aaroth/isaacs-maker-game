@@ -2,8 +2,8 @@
 // cracks in a block that is about to break. Everything that comes and goes.
 
 import * as THREE from 'three';
-import { BLOCKS, blockAtlas, uvOf, TALL } from './blocks.js?v=13';
-import { canvas } from './build.js?v=13';
+import { BLOCKS, blockAtlas, uvOf, TALL } from './blocks.js?v=14';
+import { canvas } from './build.js?v=14';
 
 const { sin, cos, random, min, max, floor, PI } = Math;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();

@@ -6,24 +6,26 @@
 //   { id, movieId (the game it belongs to), order, name, w, h, d, blocks (squeezed, see world.js), sky, smash,
 //     start: { x, y, z, turn }, win: { flag, boss, all }, picture,
 //     things: [{ id, type, x, y, z, turn, size?, color?, ... }] }
-// type: char { char, boss, how }, weapon { style }, goodie { style }, flag, thing { style }, mover { w, d, by: [x, y, z], secs }
+// type: char { char, boss, how }, weapon { style }, goodie { style }, flag, thing { style }, mover { w, d, by: [x, y, z], secs },
+// sign { text, big }, machine (makes new games, see arcade.js)
 // x and z are the middle of the thing, y is the bottom.
 
 import * as THREE from 'three';
-import { World, lighting } from './world.js?v=13';
-import { BLOCKS, ID, SOLID, LIQUID, tilePicture } from './blocks.js?v=13';
-import { hangSky } from './skies.js?v=13';
-import { Effects, shotMesh } from './fx.js?v=13';
-import { GoodieField, GOODIES, finishFlag, mover } from './goodies.js?v=13';
-import { Hero } from './hero.js?v=13';
-import { Mob, blush } from './mobs.js?v=13';
-import { Crew } from './crew.js?v=13';
-import { Vehicle, Mount, isVehicle } from './rides.js?v=13';
-import { placeSign, signBoxes, signSpot } from './signs.js?v=13';
-import { buildPart, dispose } from './parts.js?v=13';
-import { paintTexture } from './puppet.js?v=13';
-import { POWERS, armName, jobOf } from './rules.js?v=13';
-import { makeNoise } from './sound.js?v=13';
+import { World, lighting } from './world.js?v=14';
+import { BLOCKS, ID, SOLID, LIQUID, tilePicture } from './blocks.js?v=14';
+import { hangSky } from './skies.js?v=14';
+import { Effects, shotMesh } from './fx.js?v=14';
+import { GoodieField, GOODIES, finishFlag, mover } from './goodies.js?v=14';
+import { Hero } from './hero.js?v=14';
+import { Mob, blush } from './mobs.js?v=14';
+import { Crew } from './crew.js?v=14';
+import { Vehicle, Mount, isVehicle } from './rides.js?v=14';
+import { placeSign, signBoxes, signSpot } from './signs.js?v=14';
+import { placeMachine, REACH } from './machine.js?v=14';
+import { buildPart, dispose } from './parts.js?v=14';
+import { paintTexture } from './puppet.js?v=14';
+import { POWERS, armName, jobOf } from './rules.js?v=14';
+import { makeNoise } from './sound.js?v=14';
 
 const { sin, cos, hypot, min, max, floor, abs, random, ceil } = Math;
 
@@ -120,7 +122,7 @@ export class Game {
       this.movers.push({ ...t, object: o, box: { vx: 0, vy: 0, vz: 0 } });
       this.moveMover(this.movers.at(-1), 0);
     } else if (isVehicle(t)) this.vehicles.push(new Vehicle(this, t));
-    else if (t.type === 'thing') { const o = buildThing(t); this.scene.add(o); this.props.push({ ...t, object: o, box: boxOfThing(t, o) }); } else if (t.type === 'sign') { const o = placeSign(t); this.scene.add(o); this.signs.push({ ...t, object: o, boxes: signBoxes(t), spot: signSpot(t) }); }
+    else if (t.type === 'thing' || t.type === 'machine') { const o = t.type === 'machine' ? placeMachine(t) : buildThing(t); this.scene.add(o); this.props.push({ ...t, object: o, box: boxOfThing(t, o) }); } else if (t.type === 'sign') { const o = placeSign(t); this.scene.add(o); this.signs.push({ ...t, object: o, boxes: signBoxes(t), spot: signSpot(t) }); }
   }
 
   // ---------- every moment ----------
@@ -195,6 +197,15 @@ export class Game {
       if (_look.dot(_to.set(x, y, z).sub(this.camera.position).normalize()) < 0.3 || (long > 0.6 && this.world.ray(eye, _way.normalize(), long - 0.4))) continue;
       near = hypot(x - h.x, z - h.z) / far; best = s;
     }
+    return best;
+  }
+
+  /** The game machine you are close enough to play, or null. */
+  machineNear() {
+    const h = this.hero;
+    if (h.ride) return null;
+    let best = null, near = REACH;
+    for (const p of this.props) if (p.type === 'machine' && abs(p.y - h.y) < 1.6) { const far = hypot(p.x - h.x, p.z - h.z); if (far < near) { near = far; best = p; } }
     return best;
   }
 

@@ -83,6 +83,7 @@ const ARROWS = {
   redo: 'M32 14 L42 24 L32 34 M41 24 H20 A11 11 0 0 0 20 42 H28',
   left: 'M14 8 V20 H26 M15 19 A16 16 0 1 1 10 32',
   right: 'M34 8 V20 H22 M33 19 A16 16 0 1 0 38 32',
+  back: 'M30 9 L15 24 L30 39',
 };
 export const arrow = (name) => {
   const box = h('span.arrow-icon', { 'aria-hidden': 'true' });

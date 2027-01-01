@@ -1,10 +1,10 @@
 // The shelf of video games, making a new one, and copying characters in from
 // other movies and games.
 
-import * as db from './db.js?v=13';
-import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=13';
-import { POSTERS, askTitle } from './home.js?v=13';
-import { pop, unpop, nope, tada } from './sound.js?v=13';
+import * as db from './db.js?v=14';
+import { h, openDialog, confirmDialog, toast, checkIcon } from './ui.js?v=14';
+import { POSTERS, askTitle } from './home.js?v=14';
+import { pop, unpop, nope, tada } from './sound.js?v=14';
 
 /** A button that is on or off, with words. */
 export function flip(icon, label, on, fn, tip = '') {

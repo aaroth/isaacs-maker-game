@@ -2,7 +2,7 @@
 // book maker, and lots of emoji. The hand-drawn ones are SVG pictures; the
 // emoji are drawn with the computer's own emoji, so nothing is ever downloaded.
 
-import { shade, svgDoc, limb, starPoints, DINOSAURS, DRAGONS, PETS, KNIGHTS, PEOPLE, WALKING_DOGS, CHRISTMAS, HOLIDAYS } from './sticker-art.js?v=13';
+import { shade, svgDoc, limb, starPoints, DINOSAURS, DRAGONS, PETS, KNIGHTS, PEOPLE, WALKING_DOGS, CHRISTMAS, HOLIDAYS } from './sticker-art.js?v=14';
 
 const EMBLEMS = {
   star: c => `<polygon points="${starPoints(100, 105, 12, 5)}" fill="${c}"/>`,

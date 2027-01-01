@@ -394,6 +394,27 @@ kbd { font: inherit; font-weight: 600; font-size: 14px; background: #fff; color:
 .bag header { display: flex; align-items: center; gap: 10px; } .bag h2 { flex: 1; margin: 0; font-size: 26px; } .bag-list { overflow-y: auto; min-height: 120px; } .bag .tiles.grab { width: auto; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); } .bag .tile { position: relative; } .bag p { text-shadow: none; } .bag .round { background: var(--wash); }
 .tile-n { position: absolute; right: 6px; bottom: 3px; font-size: 18px; }
 
+.play-card .play-inside { font-size: 18px; }
+
+/* ---------- the game machine ---------- */
+.bag.arcade { width: min(820px, 95vw); max-height: 92vh; align-items: stretch; text-align: center; overflow-y: auto; border: 7px solid #6a3fd0; }
+.arcade h2 { text-align: left; } .arcade > .btn { align-self: center; flex: none; } .arcade > .tip { margin: 0; font-size: 17px; }
+.arcade .tiles.grab { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); } .arcade .bag-list { min-height: 0; max-height: 50vh; } .arcade .tile img { height: auto; flex: 1; }
+.arcade .scene-card { background: var(--wash); padding: 20px 10px; border: 4px solid transparent; position: relative; } .play .arcade .scene-card:hover { background: #dcebfb; } .arcade .scene-card.on { border-color: var(--pick); background: #dcebfb; }
+.arcade .scene-card span { font-size: 58px; } .arcade .scene-cards.two { width: min(560px, 100%); align-self: center; }
+.arcade .land-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); } .arcade .land-cards .scene-card { padding: 9px 4px; } .arcade .land-cards .scene-card span { font-size: 42px; }
+.land-n { position: absolute; right: 6px; top: 6px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--pick); color: #fff; font-size: 19px; }
+.arcade-dots { display: flex; gap: 6px; } .arcade-dots i { width: 12px; height: 12px; border-radius: 50%; background: #cfdae4; } .arcade-dots i.past { background: var(--go); } .arcade-dots i.on { background: var(--ink); scale: 1.3; }
+.win-face { position: relative; } .win-face img { height: 84px; display: block; } .win-face i { position: absolute; left: 50%; top: -18px; translate: -50% 0; font-style: normal; font-size: 32px; }
+.arcade-name { display: flex; align-items: center; gap: 10px; } .arcade-name .title-input { flex: 1; min-width: 0; font: 600 30px Fredoka, sans-serif; color: var(--ink); text-align: center; padding: 13px 14px; border: 3px solid var(--line); border-radius: 16px; user-select: text; -webkit-user-select: text; } .title-input:focus { outline: none; border-color: var(--pick); }
+.arcade-words { padding: 12px 20px 22px; line-height: 1.35; } .arcade-words span { display: block; font-size: 74px; line-height: 1.2; }
+.arcade-work { display: grid; gap: 14px; justify-items: center; padding: 10px 0 16px; } .arcade-work img { height: min(230px, 38vh); animation: wobble .42s ease-in-out infinite alternate; }
+.arcade-bar { width: min(340px, 70%); height: 20px; border-radius: 10px; background: var(--wash); overflow: hidden; } .arcade-bar i { display: block; height: 100%; border-radius: 10px; background: var(--go); animation: fill 1.4s ease-out both; }
+.arcade .posters.small { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 12px; padding: 3px; } .arcade .poster { border: none; } .arcade .posters.small .poster-title { font-size: 16px; padding: 7px 5px; } .arcade .poster:disabled { opacity: .5; } .poster-title em { display: block; font-style: normal; font-size: 13px; }
+.arcade-keep { display: flex; align-items: center; justify-content: center; gap: 26px; padding: 4px 0 8px; } .arcade-keep .poster { width: 170px; flex: none; }
+@keyframes wobble { from { transform: rotate(-4deg) scale(.97); } to { transform: rotate(4deg) scale(1.03); } }
+@keyframes fill { from { width: 4%; } to { width: 94%; } }
+
 /* ---------- touchscreen controls ---------- */
 .pad { position: absolute; inset: 0; pointer-events: none; }
 .pad:has(+ .play-card:not([hidden])) { visibility: hidden; }         /* not behind the title or the pause card */
@@ -416,9 +437,10 @@ kbd { font: inherit; font-weight: 600; font-size: 14px; background: #fff; color:
   .panel { width: 236px; padding: 10px; } .tiles { gap: 6px; } .swatches { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .maker-bottom { left: 84px; right: 250px; } .below { left: 90px; right: 256px; } .groups { grid-template-columns: repeat(5, minmax(0, 1fr)); } .act { font-size: 0; gap: 0; padding: 6px 10px; } .name-box { width: 150px; font-size: 19px; }
   .tool { font-size: 11px; }
-  .look-tools { right: 256px; } .hand-group .tool { width: 48px; } .land-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .builder .pad-buttons { right: 256px; }
+  .look-tools { right: 256px; } .hand-group .tool { width: 48px; } .land-cards, .arcade .land-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .builder .pad-buttons { right: 256px; }
   .maker-top .btn { font-size: 15px; padding: 8px 12px; }
 }
-@media (max-height: 560px) { .tab { font-size: 11px; border-radius: 10px; } .rail { gap: 3px; } .door { height: 170px; } .play-card.title .keys, .play-card.title .flip em { display: none; } .play .scene-card span { font-size: 34px; } }
+@media (max-height: 560px) { .tab { font-size: 11px; border-radius: 10px; } .rail { gap: 3px; } .door { height: 170px; } .play-card.title .keys, .play-card.title .flip em { display: none; } .play .scene-card span { font-size: 34px; } .arcade .scene-card { padding: 8px; } .arcade .bag-list { max-height: 44vh; } .bag.arcade { padding: 12px; gap: 8px; } }
+@media (max-width: 560px) { .arcade .tiles.grab { grid-template-columns: repeat(3, minmax(0, 1fr)); } .arcade .scene-cards, .arcade .scene-cards.two { grid-template-columns: minmax(0, 1fr); gap: 9px; } .arcade .scene-cards .scene-card { padding: 9px 10px; } .arcade .scene-cards .scene-card span { font-size: 42px; } .arcade h2 { font-size: 22px; } .arcade-dots { gap: 4px; } .arcade-dots i { width: 9px; height: 9px; } .arcade-keep { flex-direction: column; gap: 14px; } }
 @media (max-height: 460px) { .look-tools { grid-template-columns: 1fr 1fr; } .builder.walking:has(.pad:not([hidden])) .hands { display: none; } .builder .pad-stick { left: 160px; top: calc(100% - 130px); } .builder .pad-buttons { bottom: 68px; } }
-@media (prefers-reduced-motion: reduce) { .words-big, .bulbs, .dialog, .backdrop, .shake { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .words-big, .bulbs, .dialog, .backdrop, .shake, .arcade-work img { animation: none; } }

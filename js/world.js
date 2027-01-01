@@ -3,8 +3,8 @@
 // x goes right, y up, z towards you. Block (x, y, z) fills the space from there to one further.
 
 import * as THREE from 'three';
-import { BLOCKS, ID, SOLID, OPAQUE, TALL, LIGHT, LIQUID, blockAtlas, uvOf } from './blocks.js?v=13';
-import { clock } from './build.js?v=13';
+import { BLOCKS, ID, SOLID, OPAQUE, TALL, LIGHT, LIQUID, blockAtlas, uvOf } from './blocks.js?v=14';
+import { clock } from './build.js?v=14';
 
 const { min, max, floor, abs, ceil } = Math;
 const C = 16;

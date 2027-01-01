@@ -1,9 +1,9 @@
 // The sky above a world: its colours, how bright it is, clouds, stars and snow.
 
 import * as THREE from 'three';
-import { sky, clouds, dice, clearAway, clock } from './build.js?v=13';
-import { lighting } from './world.js?v=13';
-import { studioLight } from './studio.js?v=13';
+import { sky, clouds, dice, clearAway, clock } from './build.js?v=14';
+import { lighting } from './world.js?v=14';
+import { studioLight } from './studio.js?v=14';
 
 // sky: from straight up to the horizon. day: how bright. sun: colour of the sunlight. fall: what falls down.
 export const SKIES = {
@@ -17,7 +17,7 @@ export const SKIES = {
   candy: { sky: ['#ff9fd0', '#ffc6e2', '#fff0d8'], fog: '#ffe6e4', day: 1, tint: '#fff4fa', sun: '#fff4ec', clouds: ['#fff5fb', '#ffc9e3'], tune: 'happy' },
 };
 
-/** Puts a sky around a scene. Returns { update(dt, camera), bright(k), free() }. far: how far you can see. */
+/** Puts a sky around a scene. Returns { update(dt, camera), bright(k), relight(), free() }. far: how far you can see. */
 export function hangSky(scene, name, far = 80) {
   const s = SKIES[name] || SKIES.day, dome = new THREE.Group(), rnd = dice(4);
   dome.add(sky(...s.sky, s.fog));
@@ -50,7 +50,9 @@ export function hangSky(scene, name, far = 80) {
   const sun = new THREE.DirectionalLight(s.sun, 1.9), rim = new THREE.DirectionalLight('#bcd7ff', 0.5);
   sun.position.set(2.6, 5, 4.2); rim.position.set(-3, 3, -4);
   scene.add(sun, rim);
-  lighting.uDay.value = s.day; lighting.uSky.value.set(s.tint);
+  // The light on the blocks is shared by all worlds: after showing another one, this one sets it again.
+  const relight = () => { lighting.uDay.value = s.day; lighting.uSky.value.set(s.tint); };
+  relight();
   const full = 0.35 + 0.65 * s.day;
   const bright = (k) => { scene.environmentIntensity = 0.85 * full * k; sun.intensity = 1.9 * full * k; rim.intensity = 0.5 * full * k; };
   bright(1);
@@ -65,7 +67,7 @@ export function hangSky(scene, name, far = 80) {
     scene.add(flakes);
   }
   return {
-    def: s, bright,
+    def: s, bright, relight,
     update(dt, camera) {
       clock.value += dt;
       dome.position.copy(camera.position);

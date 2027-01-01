@@ -2,9 +2,9 @@
 // or smashed. When nothing is broken they look for a flat spot, and build
 // something there, block by block. One Crew looks after the work of a whole game.
 
-import { BLOCKS, ID, SOLID } from './blocks.js?v=13';
-import { BUILDS, sizeOf, stamp } from './builds.js?v=13';
-import { makeNoise } from './sound.js?v=13';
+import { BLOCKS, ID, SOLID } from './blocks.js?v=14';
+import { BUILDS, sizeOf, stamp } from './builds.js?v=14';
+import { makeNoise } from './sound.js?v=14';
 
 const { sin, cos, atan2, hypot, min, max, floor, abs, random, PI } = Math;
 
@@ -194,7 +194,7 @@ export class Crew {
         continue;
       }
       const [bx, , bz] = t.by || [0, 0, 0], a = (t.w || 0) / 2, b = (t.d || 0) / 2;
-      if (gap(t.x - a + min(0, bx), t.z - b + min(0, bz), t.x + a + max(0, bx), t.z + b + max(0, bz)) < (t.type === 'thing' ? 1 + 2.2 * (t.size || 1) : t.type === 'flag' ? 3 : t.type === 'sign' && t.big ? 2.7 : 1.5)) return true;
+      if (gap(t.x - a + min(0, bx), t.z - b + min(0, bz), t.x + a + max(0, bx), t.z + b + max(0, bz)) < (t.type === 'thing' ? 1 + 2.2 * (t.size || 1) : t.type === 'flag' ? 3 : t.type === 'sign' && t.big ? 2.7 : t.type === 'machine' ? 2.4 : 1.5)) return true;
     }
     return g.vehicles.some((v) => gap(v.x, v.z) < v.walker.r + 2);
   }

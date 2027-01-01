@@ -1,30 +1,36 @@
 // Playing a game: the title card (first or third person?), hearts and coins on
 // the screen, the bag, pausing, winning and losing, and going on to the next level.
+// At a game machine another game can be played inside this one, which waits.
 
 import * as THREE from 'three';
-import * as db from './db.js?v=13';
-import { h } from './ui.js?v=13';
-import { setView } from './studio.js?v=13';
-import { Game, loadPaints, freePaints, IDLE } from './game.js?v=13';
-import { Pad } from './pad.js?v=13';
-import { SIGN_COLOR, inkOn } from './signs.js?v=13';
-import { BLOCKS, GROUPS, blocksIn, blockIcon } from './blocks.js?v=13';
-import { SKIES } from './skies.js?v=13';
-import { GOODIES, goodiePicture } from './goodies.js?v=13';
-import { WEAPONS } from './parts.js?v=13';
-import { pictureOf } from './controls.js?v=13';
-import { flip } from './games.js?v=13';
-import { jobOf, POWERS, WINS, armName, isShooter } from './rules.js?v=13';
-import { pop, tada, applause, startTune, soundOn, setSoundOn, makeNoise } from './sound.js?v=13';
+import * as db from './db.js?v=14';
+import { h, toast } from './ui.js?v=14';
+import { setView } from './studio.js?v=14';
+import { Game, loadPaints, freePaints, IDLE } from './game.js?v=14';
+import { Pad } from './pad.js?v=14';
+import { SIGN_COLOR, inkOn } from './signs.js?v=14';
+import { BLOCKS, GROUPS, blocksIn, blockIcon } from './blocks.js?v=14';
+import { SKIES } from './skies.js?v=14';
+import { GOODIES, goodiePicture } from './goodies.js?v=14';
+import { WEAPONS } from './parts.js?v=14';
+import { pictureOf } from './controls.js?v=14';
+import { flip } from './games.js?v=14';
+import { Arcade, askKeep } from './arcade.js?v=14';
+import { jobOf, POWERS, WINS, armName, isShooter } from './rules.js?v=14';
+import { pop, tada, applause, startTune, soundOn, setSoundOn, makeNoise } from './sound.js?v=14';
 
 const { min, max, hypot, sin, cos, ceil } = Math;
 const KEYS = [['⬆️⬇️⬅️➡️', 'walk and turn'], ['W A S D', 'walk'], ['Space', 'jump'], ['F', 'hit or smash'], ['G', 'put a block'], ['E', 'get on, get off'], ['1 – 9', 'pick what to hold'], ['B', 'bag'], ['V', 'change the view'], ['P', 'pause']];
 const itemPicture = (item) => (item.kind === 'block' ? blockIcon(item.id) : pictureOf('weapon', item.style));
 
 export class Play {
-  /** only: the level to start with (its id), or nothing to start with the first. */
-  constructor(game, cast, levels, saves, { only, onBuild, onHome }) {
-    Object.assign(this, { game, cast, levels, onBuild, onHome });
+  /**
+   * only: the level to start with (its id), or nothing to start with the first.
+   * inside: for a game started at a game machine in another game: { depth, stack, name (of the other game), touch, leave() }.
+   */
+  constructor(game, cast, levels, saves, { only, onBuild, onHome, inside = null }) {
+    Object.assign(this, { game, cast, levels, onBuild, onHome, inside });
+    this.depth = inside?.depth || 1; this.stack = [...(inside?.stack || []), game.id];
     this.open = game.kind === 'world';
     this.saves = saves;
     this.at = max(0, levels.findIndex((l) => l.id === only));
@@ -32,10 +38,11 @@ export class Play {
     this.heroId = (this.heroes.find((c) => c.id === game.heroId) || this.heroes[0] || cast[0]).id;
     this.mode = 'title'; this.time = 0; this.dirty = true; this.carry = null;
     this.pad = new Pad({ onLock: (on) => { if (!on && this.mode === 'play' && !this.letting) this.pause(); this.letting = false; } });
+    if (inside) this.pad.useTouch(inside.touch);
     this.element = this.buildScreen();
     this.onKey = (e) => {
       if (e.repeat || e.target.closest?.('input')) return;
-      if (this.mode === 'paused' && ['KeyP', 'Escape'].includes(e.code) && performance.now() - this.pausedAt > 250) { e.preventDefault(); this.resume(); } else if (this.mode === 'bag' && ['KeyB', 'KeyP', 'Escape'].includes(e.code)) { e.preventDefault(); this.resume(); }
+      if (this.mode === 'paused' && ['KeyP', 'Escape'].includes(e.code) && performance.now() - this.pausedAt > 250) { e.preventDefault(); this.resume(); } else if (this.mode === 'bag' && ['KeyB', 'KeyP', 'Escape'].includes(e.code)) { e.preventDefault(); this.resume(); } else if (this.mode === 'machine' && e.code === 'Escape') { e.preventDefault(); this.arcade?.back(); }
     };
     this.onHide = () => { if (document.hidden && this.mode === 'play') this.pause(); };
     window.addEventListener('keydown', this.onKey);
@@ -46,6 +53,7 @@ export class Play {
 
   async start() {
     this.paints = await loadPaints(this.cast);
+    if (this.closed) { freePaints(this.paints); return; }
     this.load();
     setView({ scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), update() {} });
     this.show();
@@ -77,6 +85,7 @@ export class Play {
       const inp = this.pad.read();
       if (inp.taps.has('pause')) { this.pause(); return; }
       if (inp.taps.has('bag')) { this.openBag(); return; }
+      if (inp.taps.has('use') && g.state === 'on' && g.machineNear()) { this.playMachine(); return; }
       g.update(dt, inp);
       if (this.open && (this.sinceSave = (this.sinceSave || 0) + dt) > 20) this.save();
     } else if (this.mode === 'over') g.update(dt, IDLE);
@@ -177,6 +186,7 @@ export class Play {
     let hint = '';
     if (this.mode === 'play' && g.state === 'on') {
       if (hero.ride) hint = this.touchy ? '' : hero.ride.def?.flies && hero.ride.walker.ground ? (hero.ride.def.hides ? 'Space: take off   E: get off' : 'Go fast, then Space to fly   E: get off') : 'E: get off';
+      else if (g.machineNear()) hint = this.touchy ? '✋ Play the machine' : 'E: play the machine';
       else { const r = g.ridesNear(hero).find((o) => hypot(o.x - hero.x, o.z - hero.z) - (o.walker?.r || 0.5) < 2.2 && Math.abs(o.y - hero.y) < 3); if (r && (!r.mob || (r.mob.hinted = (r.mob.hinted || 0) + 0.2) < 7)) hint = this.touchy ? '✋ Get on' : 'E: get on'; }
     }
     if (hint !== this.hintWas) { this.hintWas = hint; this.hint.textContent = hint; this.hint.hidden = !hint; }
@@ -193,8 +203,9 @@ export class Play {
     const card = (view, icon, name, tip) => h('button.scene-card', { onclick: (e) => this.begin(view, e) }, h('span', {}, icon), h('b', {}, name), h('em', {}, tip));
     const urls = [];
     this.put('title',
-      h('div.play-back', {}, h('button.round', { title: 'Back to building', 'aria-label': 'Back to building', onclick: () => { pop(); this.onBuild(this.level.id); } }, '🔨'), h('button.round', { title: 'All my games', 'aria-label': 'All my games', onclick: () => { pop(); this.onHome(); } }, '🏠')),
-      h('div.play-title', {}, h('h1', {}, this.game.title), many && h('p', {}, this.levelName())),
+      this.inside ? h('div.play-back', {}, h('button.round', { title: 'Back to the machine', 'aria-label': 'Back to the machine', onclick: () => { pop(); this.inside.leave(); } }, '🚪'))
+        : h('div.play-back', {}, h('button.round', { title: 'Back to building', 'aria-label': 'Back to building', onclick: () => { pop(); this.onBuild(this.level.id); } }, '🔨'), h('button.round', { title: 'All my games', 'aria-label': 'All my games', onclick: () => { pop(); this.onHome(); } }, '🏠')),
+      h('div.play-title', {}, h('h1', {}, this.game.title), many && h('p', {}, this.levelName()), this.inside && h('p.play-inside', {}, `Inside ${this.inside.name}`)),
       h('div.play-choose', {},
         this.heroes.length > 1 && h('div.play-heroes', {}, h('b', {}, 'Who do you want to be?'), h('div.cast', {}, this.heroes.map((c) => {
           let pic = '🙂';
@@ -244,9 +255,14 @@ export class Play {
       h('div.play-buttons', {},
         h('button.btn.btn-go.btn-big', { onclick: (e) => { this.byMouse = e.pointerType === 'mouse'; if (e.pointerType === 'touch') this.pad.useTouch(true); this.resume(); } }, '▶ Keep playing'),
         !this.open && h('button.btn.btn-soft', { onclick: () => { pop(); this.again(); } }, '🔄 Start the level again'),
-        h('button.btn.btn-soft', { onclick: () => { pop(); this.onBuild(this.level.id); } }, '🔨 Back to building'),
+        this.wayOut(),
         sound),
       !this.touchy && h('div.keys', {}, KEYS.map(([k, what]) => h('span', {}, h('kbd', {}, k), what))));
+  }
+
+  /** The way out: back to the machine this game was started at, or to building it. */
+  wayOut(big = false) {
+    return this.inside ? h('button.btn' + (big ? '.btn-go.btn-big' : '.btn-soft'), { onclick: () => { pop(); this.inside.leave(); } }, '🚪 Back to the machine') : h('button.btn.btn-soft', { onclick: () => { pop(); this.onBuild(this.level.id); } }, '🔨 Back to building');
   }
 
   again() { this.load(); this.show(); this.g.hero.setView(this.game.view); this.go(); }
@@ -254,7 +270,7 @@ export class Play {
   lost() {
     this.mode = 'over'; this.stop();
     const b = h('button.btn.btn-go.btn-big', { onclick: () => { pop(); this.again(); } }, '🔄 Try again');
-    this.put('lost', h('h1', {}, 'Oh no!'), h('p', {}, 'You ran out of hearts.'), h('div.play-buttons', {}, b, h('button.btn.btn-soft', { onclick: () => { pop(); this.onBuild(this.level.id); } }, '🔨 Back to building')));
+    this.put('lost', h('h1', {}, 'Oh no!'), h('p', {}, 'You ran out of hearts.'), h('div.play-buttons', {}, b, this.wayOut()));
     setTimeout(() => b.focus(), 400);
   }
 
@@ -263,7 +279,7 @@ export class Play {
     this.mode = 'over'; this.stop(); this.party = true;
     tada(); if (last) applause();
     if (this.open) this.save();
-    const next = h('button.btn.btn-go.btn-big', { onclick: () => {
+    const home = !!this.inside && last && !this.open, next = home ? this.wayOut(true) : h('button.btn.btn-go.btn-big', { onclick: () => {
       pop(); this.party = false;
       if (this.open) { this.go(); return; }
       if (last) { this.at = 0; this.carry = null; this.load(); this.show(); this.titleCard(); return; }
@@ -273,8 +289,44 @@ export class Play {
     } }, this.open ? '▶ Keep playing' : last ? '🏠 Back to the title' : '▶ Next level');
     this.put('won', h('h1', {}, last && !this.open && this.levels.length > 1 ? 'You finished the game!' : 'You win!'),
       h('p.won-coins', {}, h('img', { src: goodiePicture('coin'), alt: 'Coins' }), h('b', {}, hero.coins)),
-      h('div.play-buttons', {}, next, !this.open && h('button.btn.btn-soft', { onclick: () => { pop(); this.party = false; this.again(); } }, '🔄 Play it again'), h('button.btn.btn-soft', { onclick: () => { pop(); this.onBuild(this.level.id); } }, '🔨 Back to building')));
+      h('div.play-buttons', {}, next, !this.open && h('button.btn.btn-soft', { onclick: () => { pop(); this.party = false; this.again(); } }, '🔄 Play it again'), !home && this.wayOut()));
     setTimeout(() => next.focus(), 900);
+  }
+
+  // ---------- the game machine ----------
+
+  /** Up to the machine: what shall it do? */
+  playMachine() {
+    if (this.mode !== 'play') return;
+    this.mode = 'machine'; this.stop(); pop();
+    if (this.open) this.save();
+    this.arcade = new Arcade(this);
+  }
+  /** Plays another game inside this one. This one waits, just as it is. how: 'make', 'surprise' or 'mine'. */
+  async enter(pieces, how) {
+    this.mode = 'away';
+    this.tune?.stop(); this.tune = null; this.tuneName = null;
+    const { game, cast, levels, saves } = pieces;
+    const inner = this.inner = new this.constructor(game, cast, levels, saves, { inside: { depth: this.depth + 1, stack: this.stack, name: this.game.title, touch: this.touchy, leave: () => this.comeBack(how, pieces) } });
+    this.element.after(inner.element); this.element.hidden = true;
+    try { await inner.start(); } catch (e) { console.error(e); toast('Oh no, that game does not work.'); await this.comeBack('mine', pieces); }
+  }
+  /** Out of the other game, and on with this one where it was. */
+  async comeBack(how, pieces) {
+    const { inner } = this;
+    if (!inner || this.coming) return;
+    this.coming = true;
+    const touchy = inner.touchy;
+    try { await inner.close(); } catch (e) { console.error(e); }
+    inner.element.remove(); this.inner = null; this.coming = false;
+    if (this.closed) return;
+    const { g } = this;
+    this.element.hidden = false; this.pad.useTouch(touchy); this.byMouse = inner.byMouse ?? this.byMouse;
+    g.sky.relight(); g.hero.sore = max(g.hero.sore, 1.6);        // nobody can hurt you in the first moment
+    this.show();
+    if (how === 'surprise') { this.mode = 'machine'; this.arcade = askKeep(this, pieces); return; }
+    this.go();
+    this.say(how === 'make' ? 'Your game is in My video games now!' : `Back in ${this.game.title}!`);
   }
 
   // ---------- the bag ----------
@@ -320,6 +372,9 @@ export class Play {
   }
 
   async close() {
+    this.closed = true;
+    this.arcade?.free();
+    if (this.inner) { const { inner } = this; try { await inner.close(); } catch (e) { console.error(e); } inner.element.remove(); }
     this.stop(); this.pad.close(); this.tune?.stop(); this.tune = null; clearTimeout(this.sayTimer);
     window.removeEventListener('keydown', this.onKey); document.removeEventListener('visibilitychange', this.onHide);
     const saved = this.open && this.g ? this.save() : null;

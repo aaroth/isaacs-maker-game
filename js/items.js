@@ -2,13 +2,14 @@
 // still, can be tapped, and shows what it will do in the game.
 
 import * as THREE from 'three';
-import { makePuppet, bodyOf } from './mobs.js?v=13';
-import { buildThing, weaponStand } from './game.js?v=13';
-import { buildGoodie, finishFlag, startSign, mover } from './goodies.js?v=13';
-import { buildSign } from './signs.js?v=13';
-import { dispose } from './parts.js?v=13';
-import { jobOf } from './rules.js?v=13';
-import { canvas } from './build.js?v=13';
+import { makePuppet, bodyOf } from './mobs.js?v=14';
+import { buildThing, weaponStand } from './game.js?v=14';
+import { buildGoodie, finishFlag, startSign, mover } from './goodies.js?v=14';
+import { buildSign } from './signs.js?v=14';
+import { buildMachine } from './machine.js?v=14';
+import { dispose } from './parts.js?v=14';
+import { jobOf } from './rules.js?v=14';
+import { canvas } from './build.js?v=14';
 
 /** How big somebody will be in the game: bosses are giants, and friends you ride can carry you. */
 export function scaleOf(t, c, puppet) {
@@ -61,6 +62,7 @@ export class Item {
     else if (t.type === 'start') o.add(startSign());
     else if (t.type === 'thing') o.add(buildThing(flat));
     else if (t.type === 'sign') o.add(buildSign(flat, { hint: true }));
+    else if (t.type === 'machine') o.add(buildMachine(flat));
     else if (t.type === 'mover') {
       o.add(mover(t));
       // Where it goes: a see-through copy at the other end, and dots on the way.
