@@ -3,7 +3,7 @@
 //   F or click hits, G or right click puts a block, E gets on things, V changes the view,
 //   R and C look up and down, 1 to 9 or Tab pick what to hold, B opens the bag, P pauses.
 
-import { h } from './ui.js?v=11';
+import { h } from './ui.js?v=12';
 
 const KEYS = {
   KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', KeyD: 'right', ArrowLeft: 'turnLeft', ArrowRight: 'turnRight',

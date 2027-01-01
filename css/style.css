@@ -89,12 +89,15 @@ input { font: inherit; color: inherit; }
 @keyframes bulbs { to { border-color: #fff1b8; } }
 .home-ask { font-size: clamp(20px, 2.6vw, 28px); font-weight: 500; margin: 0; }
 .doors { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(14px, 2.4vw, 30px); }
-.door { position: relative; width: clamp(170px, 23vw, 270px); height: clamp(190px, 38vh, 300px); border-radius: 26px; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; transition: transform .15s; }
+.door { position: relative; width: clamp(150px, 20vw, 270px); height: clamp(190px, 38vh, 300px); border-radius: 26px; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; transition: transform .15s; }
 .door:hover { transform: translateY(-6px); }
 .door:active { transform: translateY(3px); }
 .door.movie { background: #ff8a1f; box-shadow: 0 9px 0 #bf5d08; }
 .door.tv { background: #15a39c; box-shadow: 0 9px 0 #0c6f6a; }
 .door.game { background: #7a4be0; box-shadow: 0 9px 0 #4f2aa3; }
+.door.book { background: #2f7fe6; box-shadow: 0 9px 0 #1b57a8; }
+/* Four next to each other, or two and two on a narrow screen. */
+@media (max-width: 720px) { .doors { max-width: 360px; } }
 .door-icon { font-size: clamp(58px, 9vw, 104px); line-height: 1.1; }
 .door-title { font-size: clamp(22px, 2.6vw, 32px); font-weight: 700; }
 .door.soon .door-icon, .door.soon .door-title { opacity: .45; }

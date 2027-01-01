@@ -1,8 +1,8 @@
 // Taking a picture with the computer's camera (or picking one that is already
 // on the computer) to use as the background of a scene.
 
-import { h, openDialog } from './ui.js?v=11';
-import { shutter, tick } from './sound.js?v=11';
+import { h, openDialog } from './ui.js?v=12';
+import { shutter, tick } from './sound.js?v=12';
 
 const WIDE = 1280, HIGH = 720;
 

@@ -11,9 +11,9 @@
 // with a window in front of the face.
 
 import * as THREE from 'three';
-import { Surface, ball, roundBox, toCube } from './shapes.js?v=11';
-import { DECOS, materialKit, g, mesh, ballG, rod, ring, boxG } from './parts.js?v=11';
-import { MOUTHS } from './mouths.js?v=11';
+import { Surface, ball, roundBox, toCube } from './shapes.js?v=12';
+import { DECOS, materialKit, g, mesh, ballG, rod, ring, boxG } from './parts.js?v=12';
+import { MOUTHS } from './mouths.js?v=12';
 
 const { PI, sin, cos, abs, max, min, sqrt } = Math;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);

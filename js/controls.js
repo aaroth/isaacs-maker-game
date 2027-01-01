@@ -2,14 +2,14 @@
 // things, sliders and colour swatches.
 
 import * as THREE from 'three';
-import { h } from './ui.js?v=11';
-import { CATALOG, buildPart, dispose } from './parts.js?v=11';
-import { buildWall } from './things.js?v=11';
-import { MOUTHS, buildMouth } from './mouths.js?v=11';
-import { Puppet, blankCharacter } from './puppet.js?v=11';
-import { wearSuit } from './suits.js?v=11';
-import { photograph } from './studio.js?v=11';
-import { pop } from './sound.js?v=11';
+import { h } from './ui.js?v=12';
+import { CATALOG, buildPart, dispose } from './parts.js?v=12';
+import { buildWall } from './things.js?v=12';
+import { MOUTHS, buildMouth } from './mouths.js?v=12';
+import { Puppet, blankCharacter } from './puppet.js?v=12';
+import { wearSuit } from './suits.js?v=12';
+import { photograph } from './studio.js?v=12';
+import { pop } from './sound.js?v=12';
 
 export const COLORS = ['#e4312b', '#ff7a1a', '#ffc21a', '#8fd129', '#2fa84f', '#19b8b0', '#35b6f2', '#2a62d8', '#6a3fd0', '#b04fe0', '#ff4fa0', '#ffb3cf',
   '#f7d0ac', '#e2a171', '#a8683c', '#6b3f22', '#ffffff', '#c3c9d1', '#6d7580', '#17181d'];

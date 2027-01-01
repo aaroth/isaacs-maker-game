@@ -2,7 +2,7 @@
 // and from the inside. (The jail is in jails.js.) They are made the same way as the places in sets.js.
 
 import * as THREE from 'three';
-import { dice, ball, box, rod, cone, ring, spun, tube, flat, arch, lumpy, Pile, texture, speckle, ground, sky, clouds, many, shining, glow, group, at, rug, flag, flame, stonework, planks, room, picture } from './build.js?v=11';
+import { dice, ball, box, rod, cone, ring, spun, tube, flat, arch, lumpy, Pile, texture, speckle, ground, sky, clouds, many, shining, glow, group, at, rug, flag, flame, stonework, planks, room, picture } from './build.js?v=12';
 
 const { PI, sin, cos, abs, max, min, atan2 } = Math;
 export const matte = (map, more) => new THREE.MeshStandardMaterial({ map, roughness: 0.95, ...more });

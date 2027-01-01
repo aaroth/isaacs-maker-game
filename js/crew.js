@@ -2,9 +2,9 @@
 // or smashed. When nothing is broken they look for a flat spot, and build
 // something there, block by block. One Crew looks after the work of a whole game.
 
-import { BLOCKS, ID, SOLID } from './blocks.js?v=11';
-import { BUILDS, sizeOf, stamp } from './builds.js?v=11';
-import { makeNoise } from './sound.js?v=11';
+import { BLOCKS, ID, SOLID } from './blocks.js?v=12';
+import { BUILDS, sizeOf, stamp } from './builds.js?v=12';
+import { makeNoise } from './sound.js?v=12';
 
 const { sin, cos, atan2, hypot, min, max, floor, abs, random, PI } = Math;
 
