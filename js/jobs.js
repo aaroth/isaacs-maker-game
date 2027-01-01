@@ -2,14 +2,14 @@
 // One is the hero, and the others are bad guys or friends.
 
 import * as THREE from 'three';
-import * as db from './db.js?v=9';
-import { h, checkIcon, toast } from './ui.js?v=9';
-import { Puppet } from './puppet.js?v=9';
-import { emptyOut, getRenderer, addLights, setView } from './studio.js?v=9';
-import { slider } from './controls.js?v=9';
-import { flip } from './games.js?v=9';
-import { ROLES, HOWS, FRIENDS, jobOf, setJob, giveJobs } from './rules.js?v=9';
-import { pop, tada, nope } from './sound.js?v=9';
+import * as db from './db.js?v=10';
+import { h, checkIcon, toast } from './ui.js?v=10';
+import { Puppet } from './puppet.js?v=10';
+import { emptyOut, getRenderer, addLights, setView } from './studio.js?v=10';
+import { slider } from './controls.js?v=10';
+import { flip } from './games.js?v=10';
+import { ROLES, HOWS, FRIENDS, jobOf, setJob, giveJobs } from './rules.js?v=10';
+import { pop, tada, nope } from './sound.js?v=10';
 
 const LOOKS = { hero: ['#8fd0f5', '#63b34a'], bad: ['#8a6fc0', '#4d4560'], pal: ['#ffe3a1', '#7cc85a'] };
 const SPEEDS = ['🐢', '🐇', 0.5, 1.8];
@@ -25,7 +25,7 @@ export function jobControls(c, change) {
   const speed = slider('How fast', ...SPEEDS, job.speed, (v) => set({ speed: v }));
   if (job.role === 'hero') return [hearts(10), flip('🕊️', 'Can fly', job.fly, (on) => set({ fly: on }), 'Press jump two times'), speed, slider('How high you jump', '⬇️', '⬆️', 0.6, 2.4, job.jump, (v) => set({ jump: v }))];
   if (job.role === 'bad') return [chips(HOWS), flip('⚔️', 'Hits up close', job.hit, (on) => set({ hit: on })), flip('🏹', 'Shoots or throws', job.shoot, (on) => set({ shoot: on })), flip('🕊️', 'Can fly', job.fly, (on) => set({ fly: on })), hearts(12), speed, slider('How strong', '🪶', '💪', 0.5, 3, job.power, (v) => set({ power: v }))];
-  return [chips(FRIENDS), flip('⚔️', 'Helps you fight', job.help, (on) => set({ help: on })), flip('🐴', 'You can ride it', job.ride, (on) => set({ ride: on })), flip('🕊️', 'Can fly', job.fly, (on) => set({ fly: on })), speed];
+  return [chips(FRIENDS), flip('⚔️', 'Helps you fight', job.help, (on) => set({ help: on })), flip('🔨', 'Builds and fixes stuff', job.build, (on) => set({ build: on })), flip('🐴', 'You can ride it', job.ride, (on) => set({ ride: on })), flip('🕊️', 'Can fly', job.fly, (on) => set({ fly: on })), speed];
 }
 
 export class Jobs {
@@ -106,10 +106,13 @@ export class Jobs {
     const top = this.panel.scrollTop;
     this.panel.replaceChildren(h('h2', {}, 'What is the job?'),
       h('div.tools.three.roles', {}, Object.entries(ROLES).map(([k, r]) => h('button.tool' + (job.role === k ? '.on' : ''), { 'aria-pressed': String(job.role === k), title: r.tip, onclick: () => this.setRole(k) }, h('span', {}, r.icon), r.label))),
-      ...jobControls(c, (what) => { this.touch(c); if (what === 'again') this.show(); else if (what.jump) this.act('jump', 1.1); else if (what.hit || what.power) this.act('punch', 0.5); else if (what.shoot) this.act('punch', 0.55); }));
+      ...jobControls(c, (what) => { this.touch(c); if (what === 'again') this.show(); else if (what.jump) this.act('jump', 1.1); else if (what.hit || what.power) this.act('punch', 0.5); else if (what.shoot) this.act('punch', 0.55); if ('build' in what) { if (what.build) this.act('punch', 0.5); this.showPlate(); } }));
     this.panel.scrollTop = top;
-    const name = c.name || 'This one';
-    this.plate.replaceChildren(h('b', {}, `${ROLES[job.role].icon} ${name}`), h('span', {}, job.role === 'hero' ? 'is the hero. You play this one!' : job.role === 'bad' ? 'is a bad guy.' : job.how === 'pet' ? 'is your pet.' : 'is a friend.'));
+    this.showPlate();
+  }
+  showPlate() {
+    const c = this.data, job = jobOf(c), name = c.name || 'This one';
+    this.plate.replaceChildren(h('b', {}, `${ROLES[job.role].icon} ${name}`), h('span', {}, job.role === 'hero' ? 'is the hero. You play this one!' : job.role === 'bad' ? 'is a bad guy.' : (job.how === 'pet' ? 'is your pet' : 'is a friend') + (job.build ? ' who builds and fixes stuff.' : '.')));
   }
 
   resize(w, hgt) { this.size = { w, h: hgt }; this.camera.aspect = w / hgt; this.camera.updateProjectionMatrix(); }

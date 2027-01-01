@@ -2,19 +2,19 @@
 // the screen, the bag, pausing, winning and losing, and going on to the next level.
 
 import * as THREE from 'three';
-import * as db from './db.js?v=9';
-import { h } from './ui.js?v=9';
-import { setView } from './studio.js?v=9';
-import { Game, loadPaints, freePaints, IDLE } from './game.js?v=9';
-import { Pad } from './pad.js?v=9';
-import { BLOCKS, GROUPS, blocksIn, blockIcon } from './blocks.js?v=9';
-import { SKIES } from './skies.js?v=9';
-import { GOODIES, goodiePicture } from './goodies.js?v=9';
-import { WEAPONS } from './parts.js?v=9';
-import { pictureOf } from './controls.js?v=9';
-import { flip } from './games.js?v=9';
-import { jobOf, POWERS, WINS, armName, isShooter } from './rules.js?v=9';
-import { pop, tada, applause, startTune, soundOn, setSoundOn, makeNoise } from './sound.js?v=9';
+import * as db from './db.js?v=10';
+import { h } from './ui.js?v=10';
+import { setView } from './studio.js?v=10';
+import { Game, loadPaints, freePaints, IDLE } from './game.js?v=10';
+import { Pad } from './pad.js?v=10';
+import { BLOCKS, GROUPS, blocksIn, blockIcon } from './blocks.js?v=10';
+import { SKIES } from './skies.js?v=10';
+import { GOODIES, goodiePicture } from './goodies.js?v=10';
+import { WEAPONS } from './parts.js?v=10';
+import { pictureOf } from './controls.js?v=10';
+import { flip } from './games.js?v=10';
+import { jobOf, POWERS, WINS, armName, isShooter } from './rules.js?v=10';
+import { pop, tada, applause, startTune, soundOn, setSoundOn, makeNoise } from './sound.js?v=10';
 
 const { min, max, hypot, sin, cos, ceil } = Math;
 const KEYS = [['⬆️⬇️⬅️➡️', 'walk and turn'], ['W A S D', 'walk'], ['Space', 'jump'], ['F', 'hit or smash'], ['G', 'put a block'], ['E', 'get on, get off'], ['1 – 9', 'pick what to hold'], ['B', 'bag'], ['V', 'change the view'], ['P', 'pause']];

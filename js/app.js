@@ -11,19 +11,19 @@
 //   #/game/<id>/build     building the levels, or the world
 //   #/game/<id>/play      playing it (or #/game/<id>/play/<level> for just one level)
 
-import * as db from './db.js?v=9';
-import { h } from './ui.js?v=9';
-import { isLocked, lockScreen } from './lock.js?v=9';
-import { homeScreen, shelfScreen } from './home.js?v=9';
-import { Maker } from './maker.js?v=9';
-import { Lineup } from './lineup.js?v=9';
-import { SceneMaker } from './scenes.js?v=9';
-import { Show } from './show.js?v=9';
-import { gamesScreen, bringCharacters } from './games.js?v=9';
-import { Jobs } from './jobs.js?v=9';
-import { Builder } from './builder.js?v=9';
-import { Play } from './play.js?v=9';
-import { setView, frame } from './studio.js?v=9';
+import * as db from './db.js?v=10';
+import { h } from './ui.js?v=10';
+import { isLocked, lockScreen } from './lock.js?v=10';
+import { homeScreen, shelfScreen } from './home.js?v=10';
+import { Maker } from './maker.js?v=10';
+import { Lineup } from './lineup.js?v=10';
+import { SceneMaker } from './scenes.js?v=10';
+import { Show } from './show.js?v=10';
+import { gamesScreen, bringCharacters } from './games.js?v=10';
+import { Jobs } from './jobs.js?v=10';
+import { Builder } from './builder.js?v=10';
+import { Play } from './play.js?v=10';
+import { setView, frame } from './studio.js?v=10';
 
 const app = document.getElementById('app');
 let current = null, turn = 0;

@@ -2,7 +2,7 @@
 // Each one knows how big it is, and builds itself with put(x, y, z, block).
 // y = 0 is the first layer on top of the ground. `rnd` is a dice, for trees that are all a bit different.
 
-import { ID } from './blocks.js?v=9';
+import { ID } from './blocks.js?v=10';
 
 const { floor, abs, hypot, min, round } = Math;
 
@@ -113,6 +113,13 @@ export const BUILDS = {
     t.put(4, 14, 8, 'black');
   } },
   tnttower: { icon: '🧨', label: 'TNT tower', w: 3, d: 3, h: 7, build(t) { for (let y = 0; y < 6; y++) t.box(0, y, 0, 2, y, 2, y % 2 ? 'white' : 'tnt'); t.put(1, 6, 1, 'tnt'); } },
+  // Only friends who build make this one, where there is no room for more.
+  hut: { icon: '🛖', label: 'Hut', friends: true, w: 5, d: 5, h: 6, build(t) {
+    t.box(0, 0, 0, 4, 3, 4, 'air'); t.walls(0, 0, 0, 4, 2, 4, 'planks'); t.box(0, -1, 0, 4, -1, 4, 'cobble');
+    for (const x of [0, 4]) for (const z of [0, 4]) t.box(x, 0, z, x, 2, z, 'log');
+    t.box(2, 0, 4, 2, 1, 4, 'air'); for (const [x, z] of [[0, 2], [4, 2], [2, 0]]) t.put(x, 1, z, 'glass');
+    t.box(0, 3, 0, 4, 3, 4, 'hay'); t.box(1, 4, 1, 3, 4, 3, 'hay'); t.put(1, 0, 1, 'torch');
+  } },
   tree: { icon: '🌳', label: 'Tree', grows: true, w: 5, d: 5, h: 8, build(t, rnd) { const h = 3 + floor(rnd() * 3); t.box(0, h - 1, 0, 4, h, 4, 'leaves'); for (const x of [0, 4]) for (const z of [0, 4]) if (rnd() < 0.7) t.put(x, h, z, 'air'); t.box(1, h + 1, 1, 3, h + 1, 3, 'leaves'); t.put(2, h + 2, 2, 'leaves'); t.put(1, h + 2, 2, 'leaves'); t.put(3, h + 2, 2, 'leaves'); t.put(2, h + 2, 1, 'leaves'); t.put(2, h + 2, 3, 'leaves'); t.box(2, 0, 2, 2, h, 2, 'log'); } },
   pinetree: { icon: '🌲', label: 'Pine', grows: true, w: 7, d: 7, h: 11, build(t, rnd) { const h = 7 + floor(rnd() * 3); for (let y = 2; y <= h; y++) { const r = y === h ? 0 : [0.4, 1, 1.6][(h - y) % 3] + (h - y) * 0.2; t.disc(3, y, 3, r, 'pineleaves'); } t.box(3, 0, 3, 3, h - 1, 3, 'log'); } },
   pinktree: { icon: '🌸', label: 'Blossom', grows: true, w: 7, d: 7, h: 8, build(t, rnd) { const h = 4 + floor(rnd() * 2); t.ball(3, h + 0.5, 3, 2.6, 'pinkleaves', 0.7); t.box(3, 0, 3, 3, h, 3, 'log'); } },

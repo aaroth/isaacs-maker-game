@@ -12,11 +12,11 @@
 // `at` is a cube point (see shapes.js), so things stay stuck on whatever the size.
 
 import * as THREE from 'three';
-import { BODIES, kindOf, otherSide } from './bodies.js?v=9';
-import { Surface, buildGeometry, mirrored } from './shapes.js?v=9';
-import { buildPart, dispose, WEAPONS, DECOS } from './parts.js?v=9';
-import { buildMouth, MOUTHS } from './mouths.js?v=9';
-import { buildSuit, dropSuit, suitKey, suitLift, coveredBy, helmetOf, makeBubbles, moveBubbles } from './suits.js?v=9';
+import { BODIES, kindOf, otherSide } from './bodies.js?v=10';
+import { Surface, buildGeometry, mirrored } from './shapes.js?v=10';
+import { buildPart, dispose, WEAPONS, DECOS } from './parts.js?v=10';
+import { buildMouth, MOUTHS } from './mouths.js?v=10';
+import { buildSuit, dropSuit, suitKey, suitLift, coveredBy, helmetOf, makeBubbles, moveBubbles } from './suits.js?v=10';
 
 const { sin, cos, PI, abs, max, min } = Math;
 

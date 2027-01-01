@@ -10,18 +10,19 @@
 // x and z are the middle of the thing, y is the bottom.
 
 import * as THREE from 'three';
-import { World, lighting } from './world.js?v=9';
-import { BLOCKS, ID, SOLID, LIQUID, tilePicture } from './blocks.js?v=9';
-import { hangSky } from './skies.js?v=9';
-import { Effects, shotMesh } from './fx.js?v=9';
-import { GoodieField, GOODIES, finishFlag, mover } from './goodies.js?v=9';
-import { Hero } from './hero.js?v=9';
-import { Mob, blush } from './mobs.js?v=9';
-import { Vehicle, Mount, isVehicle } from './rides.js?v=9';
-import { buildPart, dispose } from './parts.js?v=9';
-import { paintTexture } from './puppet.js?v=9';
-import { POWERS, armName, jobOf } from './rules.js?v=9';
-import { makeNoise } from './sound.js?v=9';
+import { World, lighting } from './world.js?v=10';
+import { BLOCKS, ID, SOLID, LIQUID, tilePicture } from './blocks.js?v=10';
+import { hangSky } from './skies.js?v=10';
+import { Effects, shotMesh } from './fx.js?v=10';
+import { GoodieField, GOODIES, finishFlag, mover } from './goodies.js?v=10';
+import { Hero } from './hero.js?v=10';
+import { Mob, blush } from './mobs.js?v=10';
+import { Crew } from './crew.js?v=10';
+import { Vehicle, Mount, isVehicle } from './rides.js?v=10';
+import { buildPart, dispose } from './parts.js?v=10';
+import { paintTexture } from './puppet.js?v=10';
+import { POWERS, armName, jobOf } from './rules.js?v=10';
+import { makeNoise } from './sound.js?v=10';
 
 const { sin, cos, hypot, min, max, floor, abs, random, ceil } = Math;
 
@@ -88,6 +89,7 @@ export class Game {
     this.hero = new Hero(this, data, save?.at || level.start);
     this.hero.view = view;
     for (const t of level.things) this.place(t);
+    this.crew = new Crew(this, save?.crew);               // the work of friends who build and fix things
     if (save) this.restore(save);
     if (carry) { carry.slots.forEach((s, i) => { this.hero.slots[i] = s ? { ...s } : null; }); this.hero.coins = carry.coins; this.hero.hold(); }
     this.total = this.goodies.list.filter((g) => GOODIES[g.kind].count && g.id).length + (this.gotten.size ? level.things.filter((t) => t.type === 'goodie' && GOODIES[t.style]?.count && this.gotten.has(t.id)).length : 0);
@@ -127,6 +129,7 @@ export class Game {
     for (const m of this.movers) this.moveMover(m, dt);
     this.hero.update(dt, inp);
     for (const v of this.vehicles) v.update(dt);
+    this.crew.update(dt);
     for (const m of this.mobs) if (m.alive) m.update(dt);
     if (this.mobs.some((m) => !m.alive)) this.mobs = this.mobs.filter((m) => { if (!m.alive) this.gone.push(m); return m.alive; });
     this.fly(dt);
@@ -333,7 +336,7 @@ export class Game {
       if (!id || !BLOCKS[id].hits || j < 0) continue;
       if (id === ID.tnt) { this.light(i, j, k, 0.12 + random() * 0.25); continue; }
       if (BLOCKS[id].surprise) { this.surprise(i, j, k); continue; }
-      w.set(i, j, k, 0);
+      w.set(i, j, k, 0); this.crew.broke(i, j, k, id);
       if (shown++ < 14) this.fx.crumble(id, i, j, k, 4);
     }
     this.pour(floor(x - R) - 1, floor(y - R), floor(z - R) - 1, floor(x + R) + 1, floor(y + R), floor(z + R) + 1);
@@ -351,7 +354,7 @@ export class Game {
     c.n += this.creative ? 9 : strong;
     if (c.n < b.hits) { makeNoise('chip'); this.fx.crumble(id, x + at.face[0] * 0.5, y + at.face[1] * 0.5, z + at.face[2] * 0.5, 4); return; }
     hero.crack = null;
-    this.world.set(x, y, z, 0);
+    this.world.set(x, y, z, 0); this.crew.broke(x, y, z, id, true);
     this.fx.crumble(id, x, y, z);
     makeNoise(b.shape === 'plant' ? 'put' : 'crumble');
     if (!this.creative && b.group) hero.take({ kind: 'block', id, n: 1 });
@@ -385,12 +388,14 @@ export class Game {
     if (BLOCKS[at.id].shape !== 'plant') { x += at.face[0]; y += at.face[1]; z += at.face[2]; }
     const there = BLOCKS[w.at(x, y, z)];
     if (!w.inside(x, y, z) || !(there.id === 0 || there.liquid || there.shape === 'plant')) return false;
-    if (!b.pass) for (const o of [hero.walker, ...this.mobs.map((m) => m.walker), ...this.vehicles.map((v) => v.walker)]) if (x + 1 > o.x - o.r && x < o.x + o.r && z + 1 > o.z - o.r && z < o.z + o.r && y + 1 > o.y + 0.02 && y < o.y + o.tall) return false;
+    if (!b.pass && this.crowded(x, y, z)) return false;
     if (b.shape === 'plant' && !SOLID[w.at(x, y - 1, z)]) return false;
-    w.set(x, y, z, id);
+    w.set(x, y, z, id); this.crew.put(x, y, z);
     makeNoise('put');
     return true;
   }
+  /** Who is standing where a block would go: somebody's walker, or undefined. */
+  crowded(x, y, z) { return [this.hero.walker, ...this.mobs.map((m) => m.walker), ...this.vehicles.map((v) => v.walker)].find((o) => x + 1 > o.x - o.r && x < o.x + o.r && z + 1 > o.z - o.r && z < o.z + o.r && y + 1 > o.y + 0.02 && y < o.y + o.tall); }
 
   /** Lights some TNT: it goes off after a moment. */
   light(x, y, z, wait = 2.2) {
@@ -426,7 +431,7 @@ export class Game {
     const h = this.hero, at = h.ride ? h.safe : { x: h.x, y: h.y, z: h.z };
     // Bad guys and power-ups come back after a while, so they aren't remembered.
     const back = new Set(this.level.things.filter((t) => (t.type === 'char' && !t.boss) || (t.type === 'goodie' && !GOODIES[t.style]?.count && t.style !== 'heart')).map((t) => t.id));
-    return { at: { ...at, turn: h.yaw }, hearts: h.hearts || h.most, coins: h.coins, slots: h.slots.map((o) => (o ? { ...o } : null)), slot: h.slot, gotten: [...this.gotten].filter((id) => !back.has(id)), won: !!this.wonAlready, hero: h.data.id };
+    return { at: { ...at, turn: h.yaw }, hearts: h.hearts || h.most, coins: h.coins, slots: h.slots.map((o) => (o ? { ...o } : null)), slot: h.slot, gotten: [...this.gotten].filter((id) => !back.has(id)), won: !!this.wonAlready, hero: h.data.id, crew: this.crew.snapshot() };
   }
   restore(s) {
     const h = this.hero;

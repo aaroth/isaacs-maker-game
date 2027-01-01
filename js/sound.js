@@ -105,6 +105,7 @@ const NOISES = {
   chip: () => { swish(1500, 500, 0.32, 0.05); tone(170, 0, 0.06, 0.16, 'square', 90); },
   crumble: () => { swish(1100, 240, 0.5, 0.18); tone(120, 0, 0.12, 0.2, 'triangle', 60); },
   put: () => { tone(300, 0, 0.07, 0.22, 'triangle', 170); swish(700, 300, 0.2, 0.05); },
+  tap: () => { tone(380, 0, 0.05, 0.07, 'triangle', 210); swish(1300, 500, 0.1, 0.04); },       // a friend's hammer
   splash: () => swish(700, 2200, 0.35, 0.34),
   fuse: () => swish(5200, 6000, 0.18, 0.5),
   roar: () => { tone(95, 0, 0.8, 0.3, 'sawtooth', 55); swish(300, 120, 0.5, 0.8); },

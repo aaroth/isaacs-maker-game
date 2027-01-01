@@ -3,28 +3,28 @@
 // and pick things, one to put things, and one to smash.
 
 import * as THREE from 'three';
-import * as db from './db.js?v=9';
-import { h, openDialog, confirmDialog, toast, arrow } from './ui.js?v=9';
-import { getRenderer, setView, snapshot } from './studio.js?v=9';
-import { World } from './world.js?v=9';
-import { Walker } from './walker.js?v=9';
-import { Pad } from './pad.js?v=9';
-import { BLOCKS, ID, GROUPS, SOLID, blocksIn, blockIcon } from './blocks.js?v=9';
-import { BUILDS, sizeOf, stamp } from './builds.js?v=9';
-import { LANDS, makeLevel, makeIsland, makeFlat } from './lands.js?v=9';
-import { hangSky } from './skies.js?v=9';
-import { Effects } from './fx.js?v=9';
-import { Item } from './items.js?v=9';
-import { loadPaints, freePaints, wideSea, moverAt } from './game.js?v=9';
-import { GOODIES, goodiePicture } from './goodies.js?v=9';
-import { THINGS } from './things.js?v=9';
-import { VEHICLES } from './rides.js?v=9';
-import { WEAPONS } from './parts.js?v=9';
-import { dice } from './build.js?v=9';
-import { pictureOf, slider, swatches } from './controls.js?v=9';
-import { flip } from './games.js?v=9';
-import { ROLES, HOWS, FRIENDS, SKY_NAMES, SIZES, WINS, jobOf, armName } from './rules.js?v=9';
-import { pop, unpop, nope, tada, whoosh, makeNoise } from './sound.js?v=9';
+import * as db from './db.js?v=10';
+import { h, openDialog, confirmDialog, toast, arrow } from './ui.js?v=10';
+import { getRenderer, setView, snapshot } from './studio.js?v=10';
+import { World } from './world.js?v=10';
+import { Walker } from './walker.js?v=10';
+import { Pad } from './pad.js?v=10';
+import { BLOCKS, ID, GROUPS, SOLID, blocksIn, blockIcon } from './blocks.js?v=10';
+import { BUILDS, sizeOf, stamp } from './builds.js?v=10';
+import { LANDS, makeLevel, makeIsland, makeFlat } from './lands.js?v=10';
+import { hangSky } from './skies.js?v=10';
+import { Effects } from './fx.js?v=10';
+import { Item } from './items.js?v=10';
+import { loadPaints, freePaints, wideSea, moverAt } from './game.js?v=10';
+import { GOODIES, goodiePicture } from './goodies.js?v=10';
+import { THINGS } from './things.js?v=10';
+import { VEHICLES } from './rides.js?v=10';
+import { WEAPONS } from './parts.js?v=10';
+import { dice } from './build.js?v=10';
+import { pictureOf, slider, swatches } from './controls.js?v=10';
+import { flip } from './games.js?v=10';
+import { ROLES, HOWS, FRIENDS, SKY_NAMES, SIZES, WINS, jobOf, armName } from './rules.js?v=10';
+import { pop, unpop, nope, tada, whoosh, makeNoise } from './sound.js?v=10';
 
 const { floor, min, max, abs, round, sin, cos, hypot, PI, exp, sign } = Math;
 const clamp = (v, a, b) => max(a, min(b, v));
@@ -714,7 +714,7 @@ export class Builder {
       h('div.tile-scroll', {}, h('div.tiles.small', {}, blocksIn(this.group).map((b) => this.tile(blockIcon(b.id), b.label, this.holds('block', { id: b.id }), () => this.take({ kind: 'block', id: b.id }))))),
       this.holding.kind === 'block' && h('p.tip', {}, h('b', {}, BLOCKS[this.holding.id].label), blockTip(this.holding.id))];
   }
-  buildsPanel() { return [h('h2', {}, 'Buildings'), h('div.tile-scroll', {}, h('div.tiles', {}, Object.entries(BUILDS).map(([k, b]) => this.tile(b.icon, b.label, this.holds('build', { style: k }), () => { this.turn = 0; this.take({ kind: 'build', style: k }); }, true))))]; }
+  buildsPanel() { return [h('h2', {}, 'Buildings'), h('div.tile-scroll', {}, h('div.tiles', {}, Object.entries(BUILDS).filter(([, b]) => !b.friends).map(([k, b]) => this.tile(b.icon, b.label, this.holds('build', { style: k }), () => { this.turn = 0; this.take({ kind: 'build', style: k }); }, true))))]; }
   peoplePanel() {
     const o = this.holding.kind === 'thing' && this.holding.t.type === 'char' ? this.holding.t : null, c = o && this.cast.find((p) => p.id === o.char);
     for (const u of this.urls || []) URL.revokeObjectURL(u);

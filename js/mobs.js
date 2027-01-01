@@ -2,13 +2,13 @@
 // fly, bosses, and friends who walk around, follow you and let you ride them.
 
 import * as THREE from 'three';
-import { Puppet } from './puppet.js?v=9';
-import { Walker } from './walker.js?v=9';
-import { BLOCKS, LIQUID, SOLID } from './blocks.js?v=9';
-import { mixAngle, SHOTS } from './acting.js?v=9';
-import { jobOf, ARMS, THROWS, isShooter } from './rules.js?v=9';
-import { canvas } from './build.js?v=9';
-import { makeNoise } from './sound.js?v=9';
+import { Puppet } from './puppet.js?v=10';
+import { Walker } from './walker.js?v=10';
+import { BLOCKS, LIQUID, SOLID } from './blocks.js?v=10';
+import { mixAngle, SHOTS } from './acting.js?v=10';
+import { jobOf, ARMS, THROWS, isShooter } from './rules.js?v=10';
+import { canvas } from './build.js?v=10';
+import { makeNoise } from './sound.js?v=10';
 
 const { sin, cos, atan2, hypot, min, max, floor, abs, random, exp } = Math;
 
@@ -57,7 +57,9 @@ export class Mob {
     this.bad = this.job.role === 'bad';
     this.boss = this.bad && !!placed.boss;
     this.scale = (placed.size || 1) * (this.boss ? 1.7 : 1);
-    this.puppet = makePuppet(data, game.paints);
+    this.builds = this.job.role === 'pal' && !!this.job.build;
+    // A friend who builds needs something to hammer with.
+    this.puppet = makePuppet(data, game.paints, this.builds && !data.weapons.L && !data.weapons.R ? { L: null, R: { style: 'hammer', color: null } } : null);
     this.object = new THREE.Group();
     this.object.add(this.puppet.object);
     let body = bodyOf(this.puppet, this.scale);
@@ -75,12 +77,14 @@ export class Mob {
     this.reach = 0.55 + (this.blade ? (ARMS[this.blade].reach - 1.4) * 0.7 : 0.15) * this.scale;
     this.cool = 0.5 + random(); this.gunCool = 1 + random() * 1.5; this.stun = 0; this.red = 0; this.stride = random() * 6; this.act = null;
     this.look = random() * 0.3; this.sees = false; this.angry = 0; this.goal = null; this.rest = random() * 2; this.stuck = 0; this.detour = 0; this.side = random() < 0.5 ? 1 : -1;
+    this.task = null; this.peek = 1 + random(); this.tap = 0; this.busy = 0;
     this.alive = true; this.rider = false;
     game.scene.add(this.object);
     this.stand();
   }
 
   get x() { return this.walker.x; } get y() { return this.walker.y; } get z() { return this.walker.z; }
+  get name() { return this.data.name || 'A friend'; }
   get middle() { return this.walker.y + this.walker.tall * 0.55; }
 
   update(dt) {
@@ -204,10 +208,12 @@ export class Mob {
         return [{ x: foe.x, z: foe.z, y: foe.y + (job.fly ? 0.6 : 0) }, 1.35];
       }
     }
+    // A pet says hello first, and then gets to work.
+    if (this.builds && g.state === 'on' && (job.how !== 'pet' || g.team.includes(this) || g.team.length > 2)) { const plan = this.toil(dt); if (plan) return plan; }
     if (job.how === 'pet' && !g.team.includes(this) && g.team.length < 3 && far < 7 && this.sees) {
       g.team.push(this); this.act = { name: 'jump', t: 0, dur: 1.5, rate: 1 };
       g.fx.sparks(w.x, w.y + w.tall, w.z, '#ff6aa8', 14, 3); makeNoise('heal');
-      if (!this.met) g.say(`${this.data.name || 'A friend'} is coming with you!`);
+      if (!this.met) g.say(`${this.name} is coming with you!`);
       this.met = true;
     }
     if (job.how === 'pet' && g.team.includes(this)) {
@@ -228,6 +234,31 @@ export class Mob {
     if (far > 12) this.greeted = false;
     return [this.stroll(6), 1];
   }
+
+  /** Building and fixing: goes to the next thing to do and hammers away. Null: nothing to do. */
+  toil(dt) {
+    const { game: g, walker: w, job } = this, c = g.crew;
+    this.tap -= dt;
+    if (this.task && !c.open(this.task)) { this.task = null; this.peek = 0; }
+    if (!this.task) {
+      if ((this.peek -= dt) > 0) return null;
+      this.task = c.find(this);
+      if (!this.task) { this.peek = 0.5; this.busy = 0; return null; }
+    }
+    const o = this.task, at = c.stand(this, o), y = job.fly ? o.y + 0.4 : w.y;
+    // Can't get there? After a while it works from where it is.
+    if (!at.near && (this.busy += dt) < 7) return [{ x: at.x, z: at.z, y }, 1.5];
+    this.turn = mixAngle(this.turn, atan2(o.x + 0.5 - w.x, o.z + 0.5 - w.z), min(1, dt * 9));
+    if (this.tap <= 0) {
+      this.tap = 0.42;
+      if (at.near) this.busy = 0;
+      if (!this.act) this.act = { name: 'punch', t: 0, dur: 0.4, rate: 1, side: this.data.weapons.L && !this.data.weapons.R ? 'L' : 'R' };
+      if (c.work(this, o) && this.far < 20) makeNoise('tap');
+      this.task = null; this.peek = 0;
+    }
+    return [{ x: w.x, z: w.z, y, still: true }, 1];
+  }
+  cheer() { this.act = { name: 'cheer', t: 0, dur: 1.5, rate: 1 }; }
 
   comeToHero() {
     const g = this.game, h = g.hero.walker;

@@ -1,9 +1,9 @@
 // The sky above a world: its colours, how bright it is, clouds, stars and snow.
 
 import * as THREE from 'three';
-import { sky, clouds, dice, clearAway, clock } from './build.js?v=9';
-import { lighting } from './world.js?v=9';
-import { studioLight } from './studio.js?v=9';
+import { sky, clouds, dice, clearAway, clock } from './build.js?v=10';
+import { lighting } from './world.js?v=10';
+import { studioLight } from './studio.js?v=10';
 
 // sky: from straight up to the horizon. day: how bright. sun: colour of the sunlight. fall: what falls down.
 export const SKIES = {

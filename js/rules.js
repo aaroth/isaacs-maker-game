@@ -1,7 +1,7 @@
 // The rules of the games: what each job can do, how strong every weapon is, and
 // the settings a new game, level, hero, bad guy or friend starts with.
 
-import { SHOTS } from './acting.js?v=9';
+import { SHOTS } from './acting.js?v=10';
 
 // ---------- jobs ----------
 
@@ -16,7 +16,7 @@ export const FRIENDS = { wander: ['🚶', 'Walk around'], pet: ['💛', 'Be my p
 const START = {
   hero: { hearts: 5, speed: 1, jump: 1, fly: false },
   bad: { how: 'chase', hit: true, shoot: false, fly: false, hearts: 3, speed: 1, power: 1 },
-  pal: { how: 'wander', help: true, ride: false, fly: false, hearts: 5, speed: 1 },
+  pal: { how: 'wander', help: true, build: false, ride: false, fly: false, hearts: 5, speed: 1 },
 };
 const SHOOTERS = Object.keys(SHOTS);
 
